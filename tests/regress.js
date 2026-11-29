@@ -1,0 +1,272 @@
+// Regresjon for Stomp It: hvert scenario i sin egen side, logger feil (pageerror/console.error) og et sluttresultat.
+// Kjøres av tests/run.sh, som starter en lokal webserver (kartene for verdensløypene lastes med fetch).
+// node tests/regress.js [scenario ...]
+const { chromium } = require('playwright');
+const BASE = process.env.BASE || 'http://127.0.0.1:8765';
+const only = process.argv.slice(2);
+const S = {};
+// Oppstart: hovedmenyen, Ride now gir kartet over Stomp Mountain
+S.boot = async p => {
+  return p.evaluate(async () => {
+    const intro = !!document.querySelector('#modal [data-m="mode:ride"]');
+    document.querySelector('#modal [data-m="mode:ride"]').click(); await new Promise(r => setTimeout(r, 600));
+    return { intro, kart: !!document.querySelector('#modal .mtnmap'), løyper: document.querySelectorAll('.mm-row').length };
+  });
+};
+// Stomp Mountain: alle startstedene, kjør 4 s fra hvert, fartsmåleren, kartet, utstyr og wingsuit
+S.mountain = async p => p.evaluate(async () => {
+  const out = {}, run = (n) => { for (let i = 0; i < n; i++) skiFrame(1 / 60); };
+  for (const spot of ['mid', 'summit', 'park', 'bigair', 'village']) {
+    await startMountain(spot); sk.hold = false; const y0 = sk.pos.y; run(240);
+    out[spot] = { ned: Math.round(y0 - sk.pos.y), kmt: Math.round(sk.vel.length() * 3.6), ok: isFinite(sk.pos.x + sk.pos.y + sk.pos.z) };
+  }
+  const T = MTN.built.trap, F = slopeFrame(T.P, T.s - 60, 0);
+  await startMountain({ x: F.x, z: F.z, psi: null }); sk.hold = false; sk.vel.set(F.tx * 25, 0, F.tz * 25); let trap = null;
+  for (let i = 0; i < 300 && !trap; i++) { skiFrame(1 / 60); if (sk.msgT > 0 && /km\/h/.test(sk.msg)) trap = sk.msg; }
+  out.fartsmåler = trap;
+  mtnMap(); await new Promise(r => setTimeout(r, 300)); out.kart = !!document.querySelector('.mtnmap');
+  document.querySelector('[data-m="as:board"]').click(); await new Promise(r => setTimeout(r, 200));
+  document.querySelector('.mm-ride').click(); await new Promise(r => setTimeout(r, 300)); run(120); out.brett = sk.gear;
+  mtnMap(); await new Promise(r => setTimeout(r, 300)); document.querySelector('[data-m="as:wing"]').click(); await new Promise(r => setTimeout(r, 200));
+  document.querySelector('.mm-ride').click(); await new Promise(r => setTimeout(r, 300)); run(180); out.wingsuit = !!sk.wing && Math.round(sk.pos.y - hAt(sk.pos.x, sk.pos.z));
+  mtnSetAs('ski'); await startMountain('mid'); sk.hold = false; run(30); out.ski = sk.gear;
+  return out;
+});
+// Triks på det mellomstore hoppet i Stomp Park: tasten lader trikset, kroppen lander det
+// Uten hjelp (skilled): løperen holder tasten til rotasjonen med åpen kropp rekker målet (nf salti, nh halve skruer), med 7,5 % margin
+S.tricks = async (p, skilled) => p.evaluate(async skilled => {
+  await startMountain('park'); sk.hold = false; const res = {};
+  const TG = { 'D kort': [0, 2], 'D lenge': [0, 4], 'S': [1, 0], 'S+D': [1, 3], 'D+Q': [0, 2] };
+  const want = (k, nf, nh) => { const A = sk.airL || {}, tl = airLeft();
+    if (k === 'KeyQ') return sk.air > 0.2 && tl > 0.35;
+    if (k === 'KeyD' || k === 'KeyA') return Math.abs(sk.spin) + Math.abs(A.s || 0) * tl < nh * Math.PI * 0.925;
+    return Math.abs(sk.flip) + Math.abs(A.f || 0) * (sk.off ? 0.62 : 1) * tl < nf * 2 * Math.PI * 0.925; };
+  // Første proffhopp i Stomp Park, med farten hoppet er bygd for (ved foten av hoppkanten)
+  const o = G.park.filter(q => q.type === 'kickP').sort((a, b) => hAt(b.x, b.z) - hAt(a.x, a.z))[0];
+  for (const [name, a, b, ks] of [['ingen', 0, 0, []], ['D kort', 0.1, 0.35, ['KeyD']], ['D lenge', 0.1, 0.7, ['KeyD']], ['S', 0.1, 0.4, ['KeyS']], ['S+D', 0.1, 0.45, ['KeyS', 'KeyD']], ['Q', 0.15, 0.9, ['KeyQ']], ['D+Q', 0.1, 0.35, ['KeyD', 'KeyQ']]]) {
+    keys.clear(); sk.crash = 0; sk.save = null; sk.wobble = 0; sk.combo = null; RP.label = '';
+    const sx = o.x - o.dx * 50, sz = o.z - o.dz * 50, sl = (hS(sx - o.dx, sz - o.dz) - hS(sx + o.dx, sz + o.dz)) / 2, n0 = Math.hypot(1, sl);
+    placeSkier(sx, sz, Math.atan2(o.dx, o.dz)); sk.hold = false; sk.vel.set(o.dx * o.vIn / n0, -sl * o.vIn / n0, o.dz * o.vIn / n0);
+    let took = false, last = '', done = false, fixed = false;
+    for (let i = 0; i < 60 * 9 && !done; i++) {
+      const u = (sk.pos.x - o.x) * o.dx + (sk.pos.z - o.z) * o.dz;
+      if (!fixed && u >= -0.5 && sk.ground) { fixed = true; sk.vel.multiplyScalar(o.vIn / sk.vel.length()); }
+      keys.clear();
+      if (skilled && TG[name]) { if (took && !sk.ground && sk.air >= a) ks.forEach(k => { if (want(k, ...TG[name])) keys.add(k); }); }
+      else if (took && !sk.ground && sk.air >= a) ks.forEach(k => { if (k === 'KeyQ' && ks.length > 1 ? sk.air >= 0.2 && sk.air < 1.2 : sk.air < b) keys.add(k); });
+      skiFrame(1 / 60); if (!sk.ground && u > o.prof.lk - 2.5) took = true;
+      if (sk.msgT > 0 && sk.msg) last = sk.msg;
+      if (sk.crash > 0) { last = 'FALL ' + sk.msg; done = true; }
+      if (took && sk.ground && sk.landTag) done = true;
+    }
+    // Kjører du fritt, står trikset i flow-stempelet (RP.label) i stedet for i meldingen
+    res[name] = (sk.landTag ? sk.landTag.txt + ': ' : '') + (/^FALL/.test(last) ? last : RP.label ? RP.label + (sk.flow && sk.flow.stamp ? ' [' + sk.flow.stamp.big + ']' : '') : last);
+  }
+  return res;
+}, !!skilled);
+// Flow: venstre linje i Stomp Park med 360 på hoppene gir én kjede gjennom hele parken (rails og hopp), Send it og STOMPED.
+// Et fall midt i en kjede taper den, og en sketchy landing banker den. Et tre like forbi teller, et streif gjør det ikke.
+S.flow = async p => p.evaluate(async () => {
+  const out = {};
+  await startMountain('park'); sk.hold = false;
+  // Snøen på fjellet er alltid den samme (ikke arvet fra en tilfeldig dag): preparert i alle løypene, løssnø utenfor
+  const S0 = snowSt(), bad = G.slopes.filter(P => P.cond !== 'groomed').map(P => P.name + ' ' + P.cond);
+  out.snø = !bad.length && S0.wet === 0 && S0.ice === 0 && S0.fresh === 12 && offCond(-2400, 900) === 'powder' ? 'ok' : 'FEIL ' + bad.slice(0, 4).join(', ') + ' ' + JSON.stringify(S0);
+  const P = MTN.built.slopes.park, X = 13, a = slopeFrame(P, 4, X);
+  placeSkier(a.x, a.z, Math.atan2(a.tx, a.tz)); sk.hold = false; flowClear();
+  const banks = [], stamps = [], sends = [];
+  const fb = window.flowBank; window.flowBank = function (w) { const v = fb.apply(this, arguments); if (v) banks.push(v); return v; };
+  const fs = window.flowStamp; window.flowStamp = function (b) { stamps.push(b); return fs.apply(this, arguments); };
+  let hint = 0; const projS = q => { let best = 1e9, bd = 0; for (let k = Math.max(0, hint - 40); k < Math.min(P.samples.length, hint + 40); k++) { const S = P.samples[k], d = (S.x - q.x) ** 2 + (S.z - q.z) ** 2; if (d < best) { best = d; bd = S.d; hint = k; } } return bd; };
+  let fall = '', maxN = 0; const trace = [];
+  for (let i = 0; i < 60 * 100; i++) {
+    keys.clear();
+    if (sk.ground && sk.vel.length() > 2) { const T = slopeFrame(P, Math.min(P.len2 - 1, projS(sk.pos) + 25), X), e = Math.atan2(T.x - sk.pos.x, T.z - sk.pos.z) - Math.atan2(sk.vel.x, sk.vel.z), er = Math.atan2(Math.sin(e), Math.cos(e)); if (Math.abs(er) > 0.04) keys.add(er > 0 ? 'KeyA' : 'KeyD'); }
+    if (!sk.ground && !sk.rail && sk.air > 0.08 && sk.air < 0.3 && airLeft() > 1) keys.add('KeyD');
+    skiFrame(1 / 60); if (sk.flow) { maxN = Math.max(maxN, sk.flow.n); if (sk.flow.send > 9.9) sends.push(i); }
+    if (i % 60 === 0) trace.push(`${Math.round(projS(sk.pos))}m ${Math.round(sk.vel.length() * 3.6)} ${sk.condO ? sk.condO.id : '-'} ${sk.piste ? sk.piste.name : 'off'}${sk.rail ? ' rail' : ''}${sk.ground ? '' : ' air'} n${sk.flow ? sk.flow.n : '-'}`);
+    if (i % 10 === 0) skiHUD(0);
+    if (sk.crash > 0) { fall = 'FALL ' + sk.msg; break; }
+    if (projS(sk.pos) > P.len2 + 40 || (projS(sk.pos) > P.len2 - 5 && sk.vel.length() < 1)) break;
+  }
+  for (let i = 0; i < 60 * 7; i++) { keys.clear(); keys.add('KeyS'); skiFrame(1 / 60); }
+  window.flowBank = fb; window.flowStamp = fs;
+  const st = stamps.filter(s => /Stomped/.test(s)).length;
+  out.park = `${fall || 'ok'} · lengste kjede ${maxN} · banket ${banks.join(', ')} · ${st} STOMPED · Send it ${sends.length ? 'ja' : 'nei'} · poeng ${sk.score}`;
+  if (fall || maxN < 9 || !banks.length || banks[0] < 5000 || st < 3 || !sends.length || sk.score !== banks.reduce((s, v) => s + v, 0)) out.park = 'FEIL ' + out.park + ' | spor: ' + trace.join(', ');
+  // Fall midt i en kjede: alt er tapt, poengene står
+  const s0 = sk.score; flowAdd('trick', 300, 'Test'); flowAdd('rail', 200, 'Test'); crash('Test', ''); 
+  out.fall = sk.score === s0 && sk.flow.n === 0 && sk.flow.end && sk.flow.end.lost ? 'ok' : 'FEIL ' + JSON.stringify({ s0, s: sk.score, n: sk.flow.n });
+  sk.crash = 0;
+  // Sketchy landing: kjeden bankes med en gang
+  const s1 = sk.score; flowAdd('trick', 300, 'Test'); flowSketchy();
+  out.sketchy = sk.score === s1 + 450 && sk.flow.n === 0 ? 'ok' : 'FEIL ' + (sk.score - s1);
+  // HUD-en: flow-boksen og stempelet finnes og er i bruk
+  out.hud = document.getElementById('fl-seg').children.length === 14 && document.getElementById('st-big').textContent ? 'ok' : 'FEIL hud';
+  return out;
+});
+// Rails i Stomp Park (venstre linje): kort trykk på railen gir et lite pop, og du lander på samme rail igjen. Full lading
+// (hold mellomrom 0,5 s og slipp) gir over 1,2 s i lufta, og triks av railen (skru, salto, grab) lander rent.
+S.rails = async p => p.evaluate(async () => {
+  await startMountain('park'); sk.hold = false;
+  const P = MTN.built.slopes.park, X = 13, out = {};
+  const projS = (() => { let hint = 0; return q => { let best = 1e9, bd = 0; for (let k = Math.max(0, hint - 40); k < Math.min(P.samples.length, hint + 40); k++) { const S = P.samples[k], d = (S.x - q.x) ** 2 + (S.z - q.z) ** 2; if (d < best) { best = d; bd = S.d; hint = k; } } return bd; }; })();
+  for (const [name, at, hold, ks, kd] of [['kort', 0.15, 0.02, [], 0], ['full', 0.15, 0.5, [], 0], ['full+D', 0.15, 0.5, ['KeyD'], 0.4], ['full+S', 0.15, 0.5, ['KeyS'], 0.45], ['full+Q', 0.15, 0.5, ['KeyQ'], 1.0]]) {
+    const a = slopeFrame(P, 4, X); placeSkier(a.x, a.z, Math.atan2(a.tx, a.tz)); sk.hold = false; flowClear();
+    let st = 'kjør', t0 = 0, airT = 0, back = false, fall = '';
+    const lbl = []; const at0 = window.addTrickPoints; window.addTrickPoints = function (pts, label) { lbl.push(label.replace(/!/g, '')); return at0.apply(this, arguments); };
+    for (let i = 0; i < 60 * 30; i++) {
+      keys.clear();
+      if (sk.ground && !sk.rail && sk.vel.length() > 2 && st === 'kjør') { const T = slopeFrame(P, Math.min(P.len2 - 1, projS(sk.pos) + 25), X), e = Math.atan2(T.x - sk.pos.x, T.z - sk.pos.z) - Math.atan2(sk.vel.x, sk.vel.z), er = Math.atan2(Math.sin(e), Math.cos(e)); if (Math.abs(er) > 0.04) keys.add(er > 0 ? 'KeyA' : 'KeyD'); }
+      if (sk.rail && st === 'kjør') { st = 'rail'; t0 = 0; }
+      if (st === 'rail' && sk.rail) { t0 += 1 / 60; if (t0 >= at && t0 < at + hold) { keys.add('Space'); if (t0 - at < 1 / 60) sk.jumpReq = true; } }
+      if (st === 'rail' && !sk.rail) st = 'luft';
+      if (st === 'luft' && !sk.ground) { airT = Math.max(airT, sk.air); if (sk.air < kd + 0.05 && sk.air > 0.05) ks.forEach(k => keys.add(k)); }
+      if (st === 'luft' && sk.rail) { back = true; st = 'rail2'; }
+      skiFrame(1 / 60);
+      if ((st === 'luft' || st === 'rail2') && sk.ground && !sk.rail) break;
+      if (sk.crash > 0) { fall = 'FALL ' + sk.msg; break; }
+    }
+    window.addTrickPoints = at0;
+    const clean = sk.landTag && /Clean/.test(sk.landTag.txt), last = lbl[lbl.length - 1] || '';
+    const ok = !fall && (name === 'kort' ? back : airT >= 1.2 && clean && (name === 'full+D' ? / off/.test(last) : name === 'full+S' ? /flip/i.test(last) : name === 'full+Q' ? /grab/i.test(last) : true));
+    out[name] = `${ok ? 'ok' : 'FEIL'} luft ${airT.toFixed(2)} s${back ? ' · tilbake på railen' : ''} · ${fall || (sk.landTag ? sk.landTag.txt : '-')} · ${last}`;
+  }
+  return out;
+});
+// Stavene: alltid like lange, spissen aldri gjennom snøen (bortsett fra litt når den står fast i et stavtak), ingen NaN.
+// Kjøres gjennom staking, carving og et hopp.
+S.poles = async p => p.evaluate(async () => {
+  await startMountain('mid'); sk.hold = false;
+  const L = SKP.poleLen || 1.13, v = new THREE.Vector3(), w = new THREE.Vector3(); let worstL = 0, worstY = 0, nan = 0, n = 0;
+  for (let i = 0; i < 60 * 14; i++) {
+    keys.clear(); const t = i / 60;
+    if (t < 3) keys.add('KeyQ'); else if (t < 9) keys.add(Math.floor(t / 0.8) % 2 ? 'KeyA' : 'KeyD'); else if (t > 9.5 && t < 10.2) keys.add('Space');
+    skiFrame(1 / 60);
+    if (sk.crash > 0) continue;
+    for (let k = 0; k < 2; k++) {
+      const pm = SKP.pole[k]; if (!pm.visible) continue; n++;
+      pm.updateWorldMatrix(true, false); v.set(0, 0, 0).applyMatrix4(pm.matrixWorld); w.set(0, 1, 0).applyMatrix4(pm.matrixWorld);
+      const len = v.distanceTo(w), dy = w.y - hS(w.x, w.z);
+      if (!isFinite(len + dy)) nan++;
+      worstL = Math.max(worstL, Math.abs(len - L)); if (!(SKP.pd && SKP.pd[k].pin)) worstY = Math.min(worstY, dy);
+    }
+  }
+  const ok = !nan && worstL < 0.05 && worstY > -0.08 && n > 1000;
+  return `${ok ? 'ok' : 'FEIL'} målt ${n} · lengdeavvik ${worstL.toFixed(3)} m · dypest under snøen ${worstY.toFixed(3)} m · NaN ${nan}`;
+});
+// Lydene som lages som bølgeformer: rett lengde, ingen NaN, ikke over full styrke, og skrapeløkka henger sammen
+S.lyd = async p => p.evaluate(() => {
+  const out = []; let bad = 0;
+  for (let k = 0; k < 3; k++) for (const [nm, f] of [['klikk', () => synClank(44100, k, false)], ['pop', () => synClank(44100, k, true)], ['skrap', () => synGrind(44100, k)], ['land', () => synLand(44100, k)]]) {
+    const d = f(); let pk = 0, fin = true; for (const x of d) { if (!isFinite(x)) fin = false; pk = Math.max(pk, Math.abs(x)); }
+    if (!fin || pk > 1 || pk < 0.3 || d.length < 4000) { bad++; out.push(`FEIL ${nm}${k} topp ${pk.toFixed(2)}`); }
+  }
+  return bad ? out.join(', ') : 'ok 12 lyder';
+});
+// Den nye kroppen fra Blender (Pro shell): lastet som standard, og kroppen følger skjelettet i alle stillinger. Punktene på
+// kroppen regnes ut slik skjermkortet gjør det (boneTransform), og alle skal ligge innenfor 2,1 m fra føttene, uten NaN.
+S.skier = async p => p.evaluate(async () => {
+  await startMountain('village'); sk.hold = false;
+  const S = SKP.skin, out = { stil: S.outfit, hjørner: S.mesh.geometry.attributes.position.count, hode: !!SKIER_HEAD };
+  const x = sk.pos.x, z = sk.pos.z, v = new THREE.Vector3(), c = new THREE.Vector3();
+  const check = name => {
+    syncSkins(); sk.model.updateMatrixWorld(true); S.mesh.skeleton.update(); sk.model.getWorldPosition(c); let worst = 0, bad = 0;
+    const n = S.mesh.geometry.attributes.position.count;
+    for (let i = 0; i < n; i += 7) { S.mesh.boneTransform(i, v); v.applyMatrix4(S.mesh.matrixWorld); const d = v.distanceTo(c); if (!isFinite(d)) bad++; worst = Math.max(worst, d); }
+    out[name] = (bad || worst > 2.1 ? "FEIL " : "ok ") + worst.toFixed(2) + " m";
+  };
+  const run = (n, f) => { for (let i = 0; i < n; i++) { keys.clear(); f && f(i); skiFrame(1 / 60); } };
+  placeSkier(x, z, 0); sk.vel.set(0, 0, 0); run(40); check('stå');
+  sk.vel.set(0, 0, 14); run(40, () => keys.add('KeyW')); check('hukk');
+  run(40, () => keys.add('KeyA')); check('carve');
+  sk.ground = false; sk.air = 0.5; sk.pos.y += 2; sk.vel.set(0, 3, 0); run(20, () => { keys.add('KeyQ'); keys.add('KeyD'); }); check('grab');
+  crash('Test', ''); run(60); check('fall');
+  return out;
+});
+// De to andre hjelpenivåene: noe hjelp (lades bare ved kanten og like etter) og ingen hjelp (ekte rotasjonsmoment)
+for (const lvl of ['mid', 'real']) S['tricks_' + lvl] = async p => { await p.evaluate(l => setTrickMode(l), lvl); return S.tricks(p, lvl === 'real'); };
+// Slopestyle i alle tre parkene: kjør hele løypa i venstre linje uten taster (styrer bare mot linja). Farten ved hver
+// hoppkant skal være innen 2 km/t av det hoppet er bygd for, og hver landing ren.
+S.slopestyle = async p => {
+  const out = {};
+  for (const which of ['stompcourse', 'stompslope', 'mountain']) out[which] = await p.evaluate(async which => {
+    if (which === 'mountain') await startMountain('park'); else await startPreset(which);
+    if (sk.comp) sk.comp.count = 0; sk.hold = false;
+    const P = sk.comp ? sk.comp.P : MTN.built.slopes.park, X = 11, a = slopeFrame(P, 4, X);
+    placeSkier(a.x, a.z, Math.atan2(a.tx, a.tz)); sk.hold = false;
+    let hint = 0; const projS = q => { let best = 1e9, bd = 0; for (let k = Math.max(0, hint - 40); k < Math.min(P.samples.length, hint + 40); k++) { const S = P.samples[k], d = (S.x - q.x) ** 2 + (S.z - q.z) ** 2; if (d < best) { best = d; bd = S.d; hint = k; } } return bd; };
+    const kicks = G.park.filter(o => o.type === 'kickP'), seen = new Set(), log = [], trace = []; let t0 = null, bad = 0;
+    for (let i = 0; i < 60 * 90; i++) {
+      keys.clear();
+      if (sk.ground && sk.vel.length() > 2) { const T = slopeFrame(P, Math.min(P.len2 - 1, projS(sk.pos) + 25), X), e = Math.atan2(T.x - sk.pos.x, T.z - sk.pos.z) - Math.atan2(sk.vel.x, sk.vel.z), er = Math.atan2(Math.sin(e), Math.cos(e)); if (Math.abs(er) > 0.04) keys.add(er > 0 ? 'KeyA' : 'KeyD'); }
+      const g0 = sk.ground; skiFrame(1 / 60);
+      for (const o of kicks) { const u = (sk.pos.x - o.x) * o.dx + (sk.pos.z - o.z) * o.dz, v = (sk.pos.x - o.x) * o.px + (sk.pos.z - o.z) * o.pz; if (!seen.has(o) && u >= 0 && Math.abs(v) < 4) { seen.add(o); const d = Math.round(sk.vel.length() * 3.6 - o.vIn * 3.6); log.push(Math.round(o.vIn * 3.6) + (d >= 0 ? '+' : '') + d); if (Math.abs(d) > 2) bad++; } }
+      if (g0 && !sk.ground) t0 = i;
+      if (t0 != null && sk.ground && !g0) { if ((i - t0) / 60 > 0.6) { const L = sk.landTag ? sk.landTag.txt : '?'; log.push(L); if (!/Clean/.test(L)) bad++; } t0 = null; }
+      if (sk.crash > 0) { log.push('FALL ' + sk.msg); bad++; break; }
+      if (which === 'mountain' && i % 60 === 0) trace.push(`${Math.round(projS(sk.pos))}m ${Math.round(sk.vel.length() * 3.6)} ${sk.condO ? sk.condO.id : '-'} ${sk.piste ? sk.piste.name : 'off'}${sk.rail ? ' rail' : ''}${sk.ground ? '' : ' air'}${sk.wobble > 0 ? ' wob' : ''}`);
+      if (projS(sk.pos) > P.len2 - 30) break;
+    }
+    if (seen.size !== kicks.length / 2) bad++;
+    return (bad ? 'FEIL ' : 'ok ') + log.join(' · ') + (bad && trace.length ? ' | spor: ' + trace.join(', ') : '');
+  }, which);
+  return out;
+};
+// Alle de faste løypene: start, tell ned, kjør 3 s
+S.presets = async p => {
+  const ids = await p.evaluate(() => PRESETS.map(P => P.id)), out = {};
+  for (const id of ids) {
+    out[id] = await p.evaluate(async id => {
+      try { await startPreset(id); } catch (e) { return 'startfeil: ' + e.message; }
+      sk.hold = false; if (sk.comp) sk.comp.count = 0;
+      for (let i = 0; i < 180; i++) skiFrame(1 / 60);
+      const ok = isFinite(sk.pos.x + sk.pos.y + sk.pos.z);
+      return (ok ? 'ok ' : 'NaN ') + REGION.id + ' ' + Math.round(sk.vel.length() * 3.6) + ' km/t';
+    }, id);
+  }
+  return out;
+};
+// Repris og delt skjerm
+S.replay = async p => p.evaluate(async () => {
+  await startMountain('mid'); sk.hold = false; for (let i = 0; i < 240; i++) skiFrame(1 / 60);
+  startReplay(); const on = !!RP.on; for (let i = 0; i < 180; i++) skiFrame(1 / 60);
+  RP.on = null; twoP = true; await startMountain('summit'); sk.hold = false; for (let i = 0; i < 120; i++) skiFrame(1 / 60);
+  const two = p2On(); twoP = false; exitSki();
+  return { repris: on, delt: two };
+});
+// Tycoon: nytt anlegg i Tromsdalen, la simuleringen gå et halvt døgn, og stå på ski
+S.tycoon = async p => p.evaluate(async () => {
+  showIntro(false, 'tycoon'); await new Promise(r => setTimeout(r, 300));
+  const b = document.querySelector('#modal [data-m="new:tromsdalen"]'); if (!b) return 'ingen New-knapp';
+  b.click(); for (let i = 0; i < 200 && (!G || !G.today || !document.getElementById('loading').hidden); i++) await new Promise(r => setTimeout(r, 100));
+  const m = document.getElementById('modal'); if (!m.hidden) m.hidden = true;
+  G.paused = false; for (let i = 0; i < 24; i++) stepSim(30);
+  const ski = G.slopes[0] ? G.slopes[0].samples[0] : { x: 0, z: 0 };
+  enterSki(ski.x, ski.z, null, 'test'); sk.hold = false; for (let i = 0; i < 120; i++) skiFrame(1 / 60);
+  return { region: REGION.id, dag: G.today && G.today.day, heiser: G.lifts.length, løyper: G.slopes.length, gjester: (typeof agents !== 'undefined' ? agents.length : -1), mode };
+});
+(async () => {
+  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  let fails = 0;
+  for (const [name, fn] of Object.entries(S)) {
+    if (only.length && !only.includes(name)) continue;
+    const p = await b.newPage({ viewport: { width: 960, height: 540 } });
+    await p.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('stomp-gfx', 'low'); localStorage.setItem('tromso-skitycoon-music', 'off'); } catch (e) { } });
+    const errs = []; p.on('pageerror', e => errs.push('pageerror: ' + e.message + ' | ' + (e.stack || '').split('\n').slice(1, 3).join(' ')));
+    p.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) errs.push('console: ' + m.text()); });
+    const t0 = Date.now(); let res;
+    try {
+      await p.goto(BASE + '/' + (process.env.PAGE || 'test.html'));
+      await p.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 300000 });
+      res = await fn(p);
+    } catch (e) { errs.push('test: ' + e.message.split('\n')[0]); }
+    if (/FEIL|FALL/.test(JSON.stringify(res || ''))) errs.push('resultat: ' + JSON.stringify(res));
+    const ok = !errs.length; if (!ok) fails++;
+    console.log(`[${name}] ${Math.round((Date.now() - t0) / 1000)} s ${JSON.stringify(res)}`);
+    console.log(`[${name}] feil: ${ok ? 'ingen' : errs.slice(0, 6).join('\n  ')}`);
+    await p.close();
+  }
+  console.log(fails ? `FEILET: ${fails}` : 'ALT GRØNT');
+  await b.close();
+})();

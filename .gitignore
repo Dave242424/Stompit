@@ -1,0 +1,15 @@
+# Testsidene, bygd av build.py test / dev
+test.html
+test-dev.html
+
+# Bilder og lyder fra testene og verktøyene
+shots/
+
+# Node og Playwright
+node_modules/
+
+# Python
+__pycache__/
+
+# Zip-kopiene av hele prosjektet (innholdet ligger allerede i repoet)
+stomp-it-v*.zip

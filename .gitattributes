@@ -1,0 +1,2 @@
+# Alle tekstfiler lagres og sjekkes ut med LF, også på Windows (ellers stopper tests/run.sh i bash på CR)
+* text=auto eol=lf

@@ -1,0 +1,109 @@
+# Stomp It
+
+Et ski- og snowboardspill med tycoon-modus, laget med Three.js (r128) i ren JavaScript, uten rammeverk og uten byggesteg utover å lime filene sammen. Hele spillet blir én HTML-fil.
+
+Hovedmodusen er «Jump straight in»: du kjører fritt på Stomp Mountain. Der finner du Stomp Park med rails og proffhopp, flow-kombo, triks, wingsuit, snowboard og mye mer. I tillegg finnes faste løyper og renn, og en tycoon-modus der du bygger ditt eget skianlegg.
+
+## Kom i gang
+
+```bash
+python3 build.py          # bygger stomp-it.html (three.js fra cdnjs, fonter fra Google Fonts)
+python3 build.py test     # bygger test.html (three.js lokalt fra vendor/, uten fonter, til testene)
+python3 -m http.server 8000
+# åpne http://localhost:8000/stomp-it.html
+```
+
+Spillet må serveres over http og ikke åpnes som fil, fordi kartene (`maps/`), musikken (`music/`) og bildene (`runs/`) lastes med `fetch`.
+
+`stomp-it.html` i rota er den ferdige versjonen (v82), bygd fra kilden i `game/`.
+
+## Mapper
+
+| Mappe / fil | Innhold |
+|---|---|
+| `game/js/*.js` | All spillkode, 78 filer. De limes sammen i rekkefølgen i `game/order.txt`, i ett felles globalt skop: funksjoner og `const` på toppnivå er synlige for alle filene. |
+| `game/head.html`, `game/body.html`, `game/style.css` | HTML-skallet, HUD-en og all CSS. |
+| `data/embedded.html` | Innebygde data for regionene (terreng og skog, base64). |
+| `maps/*.json` | Kart for de ekte verdensregionene (lastes ved behov). |
+| `music/*.mp3` | Musikken i spillets radio. |
+| `runs/*.jpg` | Bilder til løypemenyen og kartet over Stomp Mountain (`runs/mountain-map.jpg`). |
+| `vendor/package/build/three.min.js` | Three.js r128, brukes av testsiden. |
+| `build.py` | Limer sammen `game/` og `data/` til én HTML-side. |
+| `restore.py` | Henter kildekoden tilbake fra en ferdig bygd side, hvis `game/` skulle bli borte. |
+| `tests/` | Tester med Playwright (Chromium). |
+| `tools/` | Verktøy for kartbildet og løypereglene. |
+| `tools/skier/` | Skiløperen i Blender (bpy): `build_skier.py` (kroppen, vektene, korrigerende shape keys → `skiermesh.js`), `build_head.py` (hjelm og briller → `skierhead.js`), `materials.py` (PBR-stoff med noder, bakt til `clothbake.js`). |
+
+## De viktigste filene i `game/js`
+
+- `core.js`: hjelpefunksjoner (`clamp`, `lerp`, `smooth`, `DEG`) og regionene.
+- `synth.js`: det genererte terrenget, blant annet Stomp Mountain og slopestyle-løypene (`crsMake`, `COURSE`, `SLOPE`, `MTN_PARK`).
+- `mountain.js`: Stomp Mountain (løyper, heiser, parken, kartet og startstedene).
+- `ski.js`: skifysikk, landing og fall, kamera og kroppsstilling. Hvert bilde går gjennom `skiFrame`.
+- `physics.js`: svingene, simuleringen og triksene i lufta (`airRot`, `airRotHelp`).
+- `tricks.js`: lading, pop, press og butter.
+- `park.js`: parkelementer (hopp, rails, rollers og halfpipe), railfysikk og trikspoeng.
+- `jibs.js`: hvordan rails og bokser ser ut, og snøen i parken.
+- `lotta.js`: Lotta, hinderet i løypene på fjellet (ramler du på henne, faller du; tett forbi eller over gir flow).
+- `flow.js`: flow-komboen (kjede, ganger, hype og Send it) og HUD-en for den.
+- `body.js`: kroppen med skjelett, stoffshaderen og korrigeringene (`morphInfluence`).
+- `skifx.js`: modellen av skiløperen, stillingene, stavfysikken (`poleDyn`) og stillingene i lufta.
+- `audio.js`, `sfxsynth.js`, `music.js`: lydeffekter, lyder laget som bølgeformer (rail og landing) og musikk.
+- `hud.js`, `ui.js`: HUD, menyer og innstillinger.
+- `presets.js`: de faste løypene og rennene.
+
+## Regler for prosjektet
+
+- All tekst i spillet er på engelsk. Kommentarene i koden er på norsk.
+- Brukergrensesnittet skal være ryddig og stilrent, i samme stil som Cities: Skylines 2, og uten opplæringstekst.
+- Ingen merkenavn eller logoer som tilhører andre. Parken bruker spillets eget merke, «STOMP IT».
+- Spillet skal gå på svake maskiner, ned mot rundt 18 bilder i sekundet. Pass på antall tegnekall og arbeidet per bilde.
+- Test før du publiserer:
+  - `bash tests/run.sh` bygger `test.html`, starter en lokal webserver på port 8765 og kjører hele regresjonen.
+  - Den skal ende med `ALT GRØNT`.
+  - Publiser siden som er bygd fra den samme kilden.
+
+## Tester
+
+Du trenger Node og Playwright med Chromium (`npm i playwright`, deretter `npx playwright install chromium`).
+
+```bash
+bash tests/run.sh                    # hele regresjonen
+node tests/regress.js tricks rails   # bare noen scenarier (mot en server du har startet selv, se BASE og PAGE)
+```
+
+Scenariene er:
+
+| Scenario | Hva det sjekker |
+|---|---|
+| `boot` | Oppstart. |
+| `mountain` | Stomp Mountain. |
+| `tricks`, `tricks_mid`, `tricks_real` | Triks på alle tre hjelpenivåene. |
+| `flow` | Flow-komboen og at snøen er lik hver gang. |
+| `rails` | Pop og triks av rails. |
+| `poles` | Stavfysikken. |
+| `skier` | Skiløperen fra Blender: skjelettet følger kroppen i alle stillinger. |
+| `lyd` | Lydene. |
+| `slopestyle` | Farten mot hvert hopp og rene landinger i alle tre parkene. |
+| `presets` | Alle faste løyper. |
+| `replay` | Repris. |
+| `tycoon` | Tycoon-modusen. |
+
+Resten av `tests/` er verktøy for bilder og målinger, for eksempel:
+- `polefilm.js`: bildeserier av stavene.
+- `railgallery.js`: bilder av railsene.
+- `flowshot.js`: bilder av flow-HUD-en.
+- `sfxrender.js`: lager lydene som WAV-filer.
+
+## Kontroller
+
+| Situasjon | Kontroller |
+|---|---|
+| På bakken | A/D sving, W hukk, S brems, mellomrom hopp, Q stake, Shift + W/S press |
+| I lufta | A/D skru, W/S salto, Q/E grab, Shift + retning velger grab, Shift + E stiltriks |
+| På railen | A/D switch-up, hold mellomrom for å lade og slipp for å poppe |
+| Ellers | R start på nytt, E heis, C kamera, G utstyr, H skjul tastene, Esc meny |
+
+## Toppliste
+
+Topplisten på nett bruker `window.claude.use('db')` i `board.js`. Den finnes bare når siden kjøres som en artifact på claude.ai. Andre steder hoppes den over, og resten av spillet virker som vanlig.

@@ -1,0 +1,17 @@
+{ "rails": [13, 0, -13], "kicks": [11, -11],
+  "plan": [
+    { "k": "start", "len": 14, "deg": 5 },
+    { "k": "drop", "len": 40, "v": 11 },
+    { "k": "rails", "len": 48, "deg": 5.5, "hits": [["box", "rail", "kink"], ["pad", "tube", "donkey"]] },
+    { "k": "runin", "len": 40, "v": 17.6 },
+    { "k": "jump", "deck": 6, "land": 29, "kick": ["kickP", "kickP"] },
+    { "k": "runout", "len": 50, "v": 12 },
+    { "k": "rails", "len": 48, "deg": 5.5, "hits": [["flatbar", "downrail", "dfd"], ["box", "rainbow", "aframe"]] },
+    { "k": "runin", "len": 40, "v": 18.3 },
+    { "k": "jump", "deck": 6, "land": 29, "kick": ["kickP", "kickP"] },
+    { "k": "runout", "len": 50, "v": 12 },
+    { "k": "rails", "len": 48, "deg": 5.5, "hits": [["downbox", "tubedown", "stairs"], ["flatbar", "tuberainbow", "cannon"]] },
+    { "k": "runin", "len": 44, "v": 19 },
+    { "k": "jump", "deck": 6, "land": 29, "kick": ["kickP", "kickP"] },
+    { "k": "finish", "len": 150, "deg": 1.5 }
+  ] }
