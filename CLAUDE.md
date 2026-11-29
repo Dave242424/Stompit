@@ -12,11 +12,13 @@ Ski- og snowboardspill med tycoon-modus i Three.js r128, bygd til én HTML-fil. 
 - Ingen modellnavn eller e-postadresser i koden eller i den ferdige siden.
 
 ## Før publisering
-1. `bash tests/run.sh` skal ende med `ALT GRØNT` (alle scenarier).
-2. Bygg den ferdige siden fra den samme kilden med `python3 build.py`. Ikke endre noe mellom testen og byggingen.
-3. Sjekk at dette gir 0 treff i `stomp-it.html`:
+Hele rutinen ligger i skillen `/publiser` (`.claude/skills/publiser/SKILL.md`).
+1. `npm run typecheck` skal ende med `TYPESJEKK OK` (ingen nye meldinger mot `tools/tsc-baseline.txt`).
+2. `bash tests/run.sh` skal ende med `ALT GRØNT` (alle scenarier).
+3. Bygg den ferdige siden fra den samme kilden med `python3 build.py`. Ikke endre noe mellom testen og byggingen.
+4. Sjekk at dette gir 0 treff i `stomp-it.html`:
    `grep -ciE "claude-(opus|sonnet|haiku|fable)|opus ?5|sonnet ?5|haiku ?5|fable ?5|@gmail" stomp-it.html`
-4. Publiser `stomp-it.html`.
+5. Publiser `stomp-it.html`.
 
 ## Bygging
 - `python3 build.py` lager `stomp-it.html`. `python3 build.py test` lager `test.html` (three.js lokalt, til testene). `python3 build.py dev` lager `test-dev.html`.

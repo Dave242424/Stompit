@@ -1,0 +1,17 @@
+{
+  // Typesjekk av spillkoden uten å skrive den om: npx tsc -p .
+  // Filene i game/js er vanlige skript i ett felles globalt skop (de limes sammen av build.py), og THREE er r128 fra et skriptmerke.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["three"],
+    "strict": false,
+    "skipLibCheck": true
+  },
+  "include": ["game/js/*.js", "tools/globals.d.ts"]
+}

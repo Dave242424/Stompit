@@ -1,0 +1,124 @@
+game/js/body.js: TS2339: Property 'extensions' does not exist on type 'MeshLambertMaterial'.
+game/js/core.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/crowd.js: TS2322: Type 'string | number' is not assignable to type 'string | CanvasGradient | CanvasPattern'. Type 'number' is not assignable to type 'string | CanvasGradient | CanvasPattern'.
+game/js/crowd.js: TS2345: Argument of type 'string | number' is not assignable to parameter of type 'number'. Type 'string' is not assignable to type 'number'.
+game/js/crowd.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/crowd.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/crowd.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/crowd.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/crowd.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/crowd.js: TS2365: Operator '<' cannot be applied to types 'number' and 'string | number'.
+game/js/crowd.js: TS2365: Operator '<' cannot be applied to types 'number' and 'string | number'.
+game/js/freeride.js: TS2339: Property 'isMesh' does not exist on type 'Object3D'.
+game/js/freeride.js: TS2339: Property 'me' does not exist on type '{ name: string; s: number; }'.
+game/js/freeride.js: TS2339: Property 'me' does not exist on type '{ name: string; s: number; }'.
+game/js/freeride.js: TS2339: Property 'me' does not exist on type '{ name: string; s: number; }'.
+game/js/freeride.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/freeride.js: TS2769: No overload matches this call. The last overload gave the following error. Object literal may only specify known properties, and 'me' does not exist in type '{ name: string; s: number; }'.
+game/js/jibs.js: TS2339: Property 'isMesh' does not exist on type 'Object3D'.
+game/js/jibs.js: TS2339: Property 'material' does not exist on type 'Object3D'.
+game/js/life.js: TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
+game/js/liftfx.js: TS2345: Argument of type 'number[] | BoxGeometry | Matrix4' is not assignable to parameter of type 'Matrix4'. Type 'number[]' is missing the following properties from type 'Matrix4': elements, set, identity, clone, and 43 more.
+game/js/liftfx.js: TS2345: Argument of type 'number[] | BoxGeometry | Matrix4' is not assignable to parameter of type 'Matrix4'. Type 'number[]' is missing the following properties from type 'Matrix4': elements, set, identity, clone, and 43 more.
+game/js/liftfx.js: TS2488: Type 'ArrayLike<number>' must have a '[Symbol.iterator]()' method that returns an iterator.
+game/js/lighting.js: TS2339: Property 'isMeshLambertMaterial' does not exist on type 'Material'.
+game/js/lighting.js: TS2339: Property 'samples' does not exist on type 'WebGLRenderTarget'.
+game/js/logo.js: TS2339: Property 'n' does not exist on type '({ height, tone, title }?: { height?: number; title?: string; tone?: string; }) => any'.
+game/js/logo.js: TS2339: Property 'n' does not exist on type '({ height, tone, title }?: { height?: number; title?: string; tone?: string; }) => any'.
+game/js/mountain.js: TS2339: Property 'bankMax' does not exist on type '{}'.
+game/js/mountain.js: TS2339: Property 'help' does not exist on type '(opt?: {}) => void'.
+game/js/mountain.js: TS2339: Property 'help' does not exist on type '(opt?: {}) => void'.
+game/js/mountain.js: TS2339: Property 'length' does not exist on type 'string | number | number[]'. Property 'length' does not exist on type 'number'.
+game/js/mountain.js: TS2339: Property 'length' does not exist on type 'string | number | number[]'. Property 'length' does not exist on type 'number'.
+game/js/mountain.js: TS2339: Property 'length' does not exist on type 'string | number | number[]'. Property 'length' does not exist on type 'number'.
+game/js/mountain.js: TS2339: Property 'length' does not exist on type 'string | number | number[]'. Property 'length' does not exist on type 'number'.
+game/js/mountain.js: TS2339: Property 'noBank' does not exist on type '{}'.
+game/js/mountain.js: TS2339: Property 'noFlat' does not exist on type '{}'.
+game/js/mountain.js: TS2339: Property 'skip' does not exist on type '{}'.
+game/js/mountain.js: TS2339: Property 'world' does not exist on type '{}'.
+game/js/mountain.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/mountain.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/mountain.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/mountain.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/mountain.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/mountain.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/mountain.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/mountain.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/mountain.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/mountain.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/mountain.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/mountain.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/mountain.js: TS2365: Operator '+' cannot be applied to types 'string | number' and 'number'.
+game/js/mountain.js: TS2365: Operator '+' cannot be applied to types 'string | number' and 'number'.
+game/js/mountain.js: TS2365: Operator '<' cannot be applied to types 'number' and 'string | number | string[]'.
+game/js/mountain.js: TS2365: Operator '<' cannot be applied to types 'string | number' and 'number'.
+game/js/mountain.js: TS2365: Operator '<' cannot be applied to types 'string | number' and 'number'.
+game/js/mountain.js: TS2365: Operator '>' cannot be applied to types 'string | number' and 'number'.
+game/js/mountain.js: TS2365: Operator '>' cannot be applied to types 'string | number' and 'number'.
+game/js/mountain.js: TS2769: No overload matches this call. The last overload gave the following error. Argument of type 'string | number' is not assignable to parameter of type 'number'. Type 'string' is not assignable to type 'number'.
+game/js/physics.js: TS2339: Property 'nf' does not exist on type '{ f: number; s: number; vf: number; vs: number; tf: any; ts: any; tuck: number; set: number; hint: boolean; }'.
+game/js/physics.js: TS2339: Property 'ns' does not exist on type '{ f: number; s: number; vf: number; vs: number; tf: any; ts: any; tuck: number; set: number; hint: boolean; }'.
+game/js/presets.js: TS2339: Property 'name' does not exist on type '{}'.
+game/js/presets.js: TS2339: Property 'pre' does not exist on type '(keep: any) => void'.
+game/js/presets.js: TS2339: Property 'pre' does not exist on type '(keep: any) => void'.
+game/js/presets.js: TS2339: Property 'synth' does not exist on type '{}'.
+game/js/presets.js: TS2339: Property 'world' does not exist on type '{}'.
+game/js/presets.js: TS2339: Property 'world' does not exist on type '{}'.
+game/js/presets.js: TS2349: This expression is not callable. Not all constituents of type 'string | ((r: any) => any)' are callable. Type 'string' has no call signatures.
+game/js/presets.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/presets.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/presets.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/presets.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/presets.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/presets.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/presets.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/presets.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/presets.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/presets.js: TS2365: Operator '+' cannot be applied to types 'number' and 'string | number'.
+game/js/presets.js: TS2365: Operator '+' cannot be applied to types 'string | number' and 'number'.
+game/js/presets.js: TS2365: Operator '+' cannot be applied to types 'string | number' and 'number'.
+game/js/presets.js: TS2365: Operator '+' cannot be applied to types 'string | number' and 'number'.
+game/js/presets.js: TS2365: Operator '+' cannot be applied to types 'string | number' and 'number'.
+game/js/presets.js: TS2365: Operator '+' cannot be applied to types 'string | number' and 'number'.
+game/js/presets.js: TS2365: Operator '+' cannot be applied to types 'string | number' and 'number'.
+game/js/presets.js: TS2365: Operator '<' cannot be applied to types 'number' and 'string | number'.
+game/js/render.js: TS2339: Property 'extensions' does not exist on type 'MeshLambertMaterial'.
+game/js/render.js: TS2339: Property 'extensions' does not exist on type 'MeshLambertMaterial'.
+game/js/render.js: TS2339: Property 'extensions' does not exist on type 'MeshLambertMaterial'.
+game/js/render.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/render.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/render.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/render.js: TS2542: Index signature in type 'ArrayLike<number>' only permits reading.
+game/js/render.js: TS2542: Index signature in type 'ArrayLike<number>' only permits reading.
+game/js/render.js: TS2542: Index signature in type 'ArrayLike<number>' only permits reading.
+game/js/render.js: TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
+game/js/render.js: TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
+game/js/render.js: TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
+game/js/render.js: TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
+game/js/render.js: TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
+game/js/research.js: TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
+game/js/research.js: TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
+game/js/sim.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/sim.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/sim.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/skifx.js: TS2322: Type '0 | 1 | 2' is not assignable to type '0 | 1'. Type '2' is not assignable to type '0 | 1'.
+game/js/skifx.js: TS2339: Property 'material' does not exist on type 'Object3D'.
+game/js/team.js: TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
+game/js/thumbs.js: TS2353: Object literal may only specify known properties, and 'samples' does not exist in type 'WebGLRenderTargetOptions'.
+game/js/timecycle.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/timecycle.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/timecycle.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+game/js/twop.js: TS2322: Type 'number' is not assignable to type 'string'.
+game/js/ui.js: TS2322: Type '"" | "until-found" | boolean' is not assignable to type '"until-found" | boolean'. Type '""' is not assignable to type '"until-found" | boolean'.
+game/js/ui.js: TS2322: Type 'number' is not assignable to type 'string'.
+game/js/ui.js: TS2339: Property 'key' does not exist on type '() => void'.
+game/js/ui.js: TS2339: Property 'key' does not exist on type '() => void'.
+game/js/ui.js: TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
+game/js/ui.js: TS2739: Type '{ tab: any; }' is missing the following properties from type '{ confirm: any; skiStart: boolean; newGame: boolean; }': confirm, skiStart, newGame
+game/js/ui.js: TS2739: Type '{ tab: any; }' is missing the following properties from type '{ confirm: any; skiStart: boolean; newGame: boolean; }': confirm, skiStart, newGame
+game/js/ui.js: TS2739: Type '{ tab: string; }' is missing the following properties from type '{ confirm: any; skiStart: boolean; newGame: boolean; }': confirm, skiStart, newGame
+game/js/ui.js: TS2739: Type '{ tab: string; }' is missing the following properties from type '{ confirm: any; skiStart: boolean; newGame: boolean; }': confirm, skiStart, newGame
+game/js/ui.js: TS2739: Type '{ tab: string; }' is missing the following properties from type '{ confirm: any; skiStart: boolean; newGame: boolean; }': confirm, skiStart, newGame
+game/js/village.js: TS2345: Argument of type 'number' is not assignable to parameter of type 'boolean'.
+game/js/villagelife.js: TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
+game/js/villagelife.js: TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.

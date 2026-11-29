@@ -1,5 +1,12 @@
 {
+  "scripts": {
+    "typecheck": "node tools/typecheck.js"
+  },
   "dependencies": {
     "playwright": "^1.65.1"
+  },
+  "devDependencies": {
+    "@types/three": "^0.128.0",
+    "typescript": "^7.0.2"
   }
 }

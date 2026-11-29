@@ -1,0 +1,51 @@
+---
+name: publiser
+description: Tester, bygger og publiserer Stomp It (stomp-it.html) som artifact, i fast rekkefølge. Kjøres bare når brukeren skriver /publiser.
+disable-model-invocation: true
+---
+
+# Publiser Stomp It
+
+Rutinen fra CLAUDE.md, kjørt likt hver gang. Rapporter til brukeren på norsk. Stopp ved første steg som ikke er grønt,
+vis utdataene og publiser ikke.
+
+## 1. Utgangspunktet
+- Kjør `git status --short` og `git log --oneline -3`, og si hvilke endringer som kommer med.
+- Fra nå av endres ingenting i `game/`, `data/` eller `build.py` før publiseringen er ferdig. Må noe endres,
+  begynner rutinen på nytt fra steg 2.
+
+## 2. Typesjekk
+`npm run typecheck` skal ende med `TYPESJEKK OK`.
+Står det `NYE MELDINGER`, gå gjennom hver melding. En ekte feil rettes (og rutinen begynner på nytt). En melding som
+ikke er en feil, forklares for brukeren, og grunnlinjen oppdateres med `npm run typecheck -- --update` først når
+brukeren har sagt ja.
+
+## 3. Regresjonen
+`bash tests/run.sh` skal ende med `ALT GRØNT`. Den tar rundt 11 minutter, så kjør den i bakgrunnen og vent på
+varselet. Ved `FEILET: n`: vis linjene `[scenario] feil: ...` og stopp.
+
+## 4. Bygg
+`python3 build.py` lager `stomp-it.html` fra den samme kilden som ble testet.
+
+## 5. Sjekk av den ferdige siden
+Denne skal gi `0`:
+```bash
+grep -ciE "claude-(opus|sonnet|haiku|fable)|opus ?5|sonnet ?5|haiku ?5|fable ?5|@gmail" stomp-it.html
+```
+Sjekk også at siden er under 16 MB.
+
+## 6. Publiser (spør først)
+Publisering er synlig for andre, så vis brukeren dette og vent på et klart ja:
+typesjekk OK, ALT GRØNT, størrelsen på `stomp-it.html` og hvilken artifact den går til.
+
+- Finn den publiserte Stomp It med Artifact-verktøyet (`action: "list"`). Les den (`action: "read"`) før du publiserer,
+  og publiser til den samme `url`-en, så lenken og topplisten (`window.claude.use('db')` i `board.js`) beholdes.
+  Utelat `capabilities` ved ny publisering, så siden beholder dem den har.
+- Spillet laster `maps/`, `music/` og `runs/` med `fetch` ved siden av siden. Se på de publiserte filene
+  (`scope: "files"`) og send med de som mangler eller er endret, gjennom `files`. Grensene: 15 MB per fil,
+  255 filer og 64 MB per publisering.
+- Finnes ingen Stomp It-artifact, spør brukeren om lenken før du lager en ny.
+
+## 7. Etterpå
+Gi brukeren lenken og en kort oppsummering: hva som er nytt, typesjekken, regresjonen og størrelsen.
+Spør om endringene skal committes og pushes til GitHub (https://github.com/Dave242424/Stompit), hvis det ikke er gjort.

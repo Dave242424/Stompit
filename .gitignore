@@ -11,5 +11,8 @@ node_modules/
 # Python
 __pycache__/
 
+# Egne innstillinger for Claude Code på denne maskina (pluginer med mer)
+.claude/settings.local.json
+
 # Zip-kopiene av hele prosjektet (innholdet ligger allerede i repoet)
 stomp-it-v*.zip

@@ -65,9 +65,10 @@ Spillet må serveres over http og ikke åpnes som fil, fordi kartene (`maps/`), 
 
 ## Tester
 
-Du trenger Node og Playwright med Chromium (`npm i playwright`, deretter `npx playwright install chromium`).
+Du trenger Node. `npm install` henter Playwright og TypeScript (versjonene står i `package.json`), og `npx playwright install chromium` henter nettleseren.
 
 ```bash
+npm run typecheck                    # typesjekk av game/js mot grunnlinjen i tools/tsc-baseline.txt
 bash tests/run.sh                    # hele regresjonen
 node tests/regress.js tricks rails   # bare noen scenarier (mot en server du har startet selv, se BASE og PAGE)
 ```
