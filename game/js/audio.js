@@ -46,12 +46,14 @@ function initAudio() {
   snd.engine = { o: eo, g: eg };
   // Rail, skraping og landing som ekte bølgeformer (sfxsynth.js)
   synBuild(AC);
+  // Heisen og utstyret (zzfx.js)
+  zzBuild(AC);
 }
-// Spiller en ferdig lydbuffer
-function playBuf(buf, vol, rate = 1) {
+// Spiller en ferdig lydbuffer, eventuelt litt senere (after, i sekunder)
+function playBuf(buf, vol, rate = 1, after = 0) {
   if (!buf || !AC) return;
   const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = buf; s.playbackRate.value = rate; g.gain.value = vol;
-  s.connect(g).connect(busFx || master); s.start(AC.currentTime + 0.005);
+  s.connect(g).connect(busFx || master); s.start(AC.currentTime + 0.005 + after);
 }
 // Skrapet på railen: én løkke per type (stål, plast, tre), som skrus opp for den du sklir på
 function grindLoops() {
@@ -325,5 +327,9 @@ function sfx(name, k = 1) {
     }
     case 'cheer': for (let i = 0; i < 4; i++) burst(t + i * 0.12, 1.1 - i * 0.15, 'bandpass', 700 + i * 260, 0.16 * clamp(k, 0.3, 1.5), 0.7); break;
     case 'finish': [659, 784, 988, 1319].forEach((f, i) => tone(f, t + i * 0.11, 0.42, 'triangle', 0.13)); burst(t + 0.1, 1.4, 'highpass', 2600, 0.07); break;
+    // Heisen og utstyret (zzfx.js). Tonehøyden varierer litt fra gang til gang.
+    case 'liftOn': { const r = () => 0.95 + Math.random() * 0.1; playBuf(ZZB.liftOn, 0.45, r()); playBuf(ZZB.liftBar, 0.18, r(), 0.45); break; }
+    case 'liftOff': { const r = () => 0.95 + Math.random() * 0.1; playBuf(ZZB.liftBar, 0.15, 1.15 * r()); playBuf(ZZB.liftOff, 0.28, r(), 0.12); break; }
+    case 'gear': playBuf(ZZB.gear, 0.3, 0.95 + Math.random() * 0.1); break;
   }
 }

@@ -48,7 +48,7 @@ Spillet må serveres over http og ikke åpnes som fil, fordi kartene (`maps/`), 
 - `flow.js`: flow-komboen (kjede, ganger, hype og Send it) og HUD-en for den.
 - `body.js`: kroppen med skjelett, stoffshaderen og korrigeringene (`morphInfluence`).
 - `skifx.js`: modellen av skiløperen, stillingene, stavfysikken (`poleDyn`) og stillingene i lufta.
-- `audio.js`, `sfxsynth.js`, `music.js`: lydeffekter, lyder laget som bølgeformer (rail og landing) og musikk.
+- `audio.js`, `sfxsynth.js`, `zzfx.js`, `music.js`: lydeffekter, lyder laget som bølgeformer (rail og landing), små lyder fra lydgeneratoren i ZzFX (heisen og utstyret) og musikk.
 - `hud.js`, `ui.js`: HUD, menyer og innstillinger.
 - `presets.js`: de faste løypene og rennene.
 
@@ -65,7 +65,7 @@ Spillet må serveres over http og ikke åpnes som fil, fordi kartene (`maps/`), 
 
 ## Tester
 
-Du trenger Node. `npm install` henter Playwright og TypeScript (versjonene står i `package.json`), og `npx playwright install chromium` henter nettleseren.
+Du trenger Node. `npm install` henter Playwright, TypeScript og Spector (versjonene står i `package.json`), og `npx playwright install chromium` henter nettleseren.
 
 ```bash
 npm run typecheck                    # typesjekk av game/js mot grunnlinjen i tools/tsc-baseline.txt
@@ -94,7 +94,8 @@ Resten av `tests/` er verktøy for bilder og målinger, for eksempel:
 - `polefilm.js`: bildeserier av stavene.
 - `railgallery.js`: bilder av railsene.
 - `flowshot.js`: bilder av flow-HUD-en.
-- `sfxrender.js`: lager lydene som WAV-filer.
+- `sfxrender.js`: lager lydene som WAV-filer (også ZzFX-lydene), i `shots/sfx`.
+- `spector.js`: fanger ett bilde med Spector og viser hvilke objekter og runder (bildet, skyggene, etterbehandlingen) tegnekallene kommer fra. Fangsten kan åpnes i `spector-vis.html?f=<sted>-<grafikk>`.
 
 ## Kontroller
 

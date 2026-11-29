@@ -46,7 +46,7 @@ function cycleGear() {
   // På Stomp Mountain er det ingen langrennsløyper, så langrennsskiene er ikke med i rekken der
   const order = Object.keys(GEAR).filter(k => gearOK(k) && !GEAR[k].hidden && !(k === 'xc' && PLAY && PLAY.id === 'mountain'));
   const g = order[(order.indexOf(sk.gear) + 1) % order.length];
-  setGear(g); gearStrip(order); if (typeof mtnAsSync === 'function' && PLAY && PLAY.id === 'mountain') mtnAsSync(); flash(GEAR[g].name, { board: 'No poles: Q pushes with your back foot', sled: 'Steer with A/D, brake with S', bike: 'Q pedals, S brakes, space jumps', xc: 'W skates, Q poles, E shoots at the range', scooter: 'W throttles, S brakes, A/D steers', dogs: 'W: Mush! S brakes, A/D steers' }[g] || '', 1.4);
+  setGear(g); sfx('gear'); gearStrip(order); if (typeof mtnAsSync === 'function' && PLAY && PLAY.id === 'mountain') mtnAsSync(); flash(GEAR[g].name, { board: 'No poles: Q pushes with your back foot', sled: 'Steer with A/D, brake with S', bike: 'Q pedals, S brakes, space jumps', xc: 'W skates, Q poles, E shoots at the range', scooter: 'W throttles, S brakes, A/D steers', dogs: 'W: Mush! S brakes, A/D steers' }[g] || '', 1.4);
 }
 // Stripen som viser alt utstyret når du trykker G, med det du har nå uthevet. Forsvinner etter to sekunder.
 let gearStripT = 0;

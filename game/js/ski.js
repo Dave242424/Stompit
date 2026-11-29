@@ -104,7 +104,7 @@ function startRide(L) {
   const T = LIFT_TYPES[L.type], S = SEATS[L.type], ground = onGroundLift(L.type);
   sk.ride = { L, t: 0, dur: ground ? clamp(L.len / T.speed / 6, 8, 20) : clamp(L.plen / T.speed / 5, 14, 34), seat: S ? (L.type === 'gondola' ? 0 : Math.floor(S.length / 2)) : -1, m: null, mates: [] };
   if (S) sk.ride.mates = S.map((q, i) => i !== sk.ride.seat && Math.random() < (L.type === 'gondola' ? 0.5 : 0.6) ? Math.floor(Math.random() * 10) : -1);
-  sk.vel.set(0, 0, 0);
+  sk.vel.set(0, 0, 0); sfx('liftOn');
   flash('On ' + L.name, 'Hold Space to speed up · E skips · C changes camera', 2.6);
 }
 const _rdq = new THREE.Quaternion(), _rde = new THREE.Euler(0, 0, 0, 'YXZ'), _rdv = new THREE.Vector3(), _rds1 = new THREE.Vector3(1, 1, 1);
@@ -135,7 +135,7 @@ function topSpot(L) {
 function endRide() {
   const L = sk.ride.L; sk.ride = null;
   const p = topSpot(L);
-  placeSkier(p.x, p.z, null);
+  placeSkier(p.x, p.z, null); sfx('liftOff');
   flash('Top of ' + L.name, Math.round(L.topH) + ' m', 1.8);
 }
 

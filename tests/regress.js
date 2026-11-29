@@ -162,7 +162,13 @@ S.lyd = async p => p.evaluate(() => {
     const d = f(); let pk = 0, fin = true; for (const x of d) { if (!isFinite(x)) fin = false; pk = Math.max(pk, Math.abs(x)); }
     if (!fin || pk > 1 || pk < 0.3 || d.length < 4000) { bad++; out.push(`FEIL ${nm}${k} topp ${pk.toFixed(2)}`); }
   }
-  return bad ? out.join(', ') : 'ok 12 lyder';
+  // ZzFX-lydene (zzfx.js): endelige tall, hørbar styrke og ikke lengre enn 1 s
+  let n = 12;
+  for (const [nm, P] of Object.entries(ZZ_SOUNDS)) {
+    const d = zzfxBuild(44100, ...P); let pk = 0, fin = true; for (const x of d) { if (!isFinite(x)) fin = false; pk = Math.max(pk, Math.abs(x)); } n++;
+    if (!fin || pk > 1.02 || pk < 0.2 || d.length < 400 || d.length > 44100) { bad++; out.push(`FEIL zzfx ${nm} topp ${pk.toFixed(2)} lengde ${d.length}`); }
+  }
+  return bad ? out.join(', ') : `ok ${n} lyder`;
 });
 // Den nye kroppen fra Blender (Pro shell): lastet som standard, og kroppen følger skjelettet i alle stillinger. Punktene på
 // kroppen regnes ut slik skjermkortet gjør det (boneTransform), og alle skal ligge innenfor 2,1 m fra føttene, uten NaN.
