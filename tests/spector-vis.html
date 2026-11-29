@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Spector capture</title>
+<!-- Viser en fangst fra tests/spector.js i Spector. Åpnes fra en server i prosjektmappa: tests/spector-vis.html?f=mid-high -->
+<style>html,body{margin:0;height:100%;background:#1e1e1e;color:#ddd;font:14px system-ui,sans-serif}#msg{padding:16px}</style>
+</head><body><div id="msg">Loading capture…</div>
+<script src="../node_modules/spectorjs/dist/spector.bundle.js"></script>
+<script>
+(async () => {
+  const f = new URLSearchParams(location.search).get('f') || 'mid-high', msg = document.getElementById('msg');
+  if (!/^[\w-]+$/.test(f)) { msg.textContent = 'Invalid capture name.'; return; }
+  try {
+    const r = await fetch('../shots/spector/' + f + '.json'); if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
+    const cap = await r.json(), ui = new SPECTOR.Spector().getResultUI();
+    ui.addCapture(cap); ui.display(); msg.remove();
+  } catch (e) { msg.textContent = 'Could not load shots/spector/' + f + '.json: ' + e.message; }
+})();
+</script></body></html>
