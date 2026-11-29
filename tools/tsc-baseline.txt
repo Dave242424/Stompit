@@ -102,7 +102,6 @@ game/js/sim.js: TS2362: The left-hand side of an arithmetic operation must be of
 game/js/sim.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
 game/js/sim.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
 game/js/skifx.js: TS2322: Type '0 | 1 | 2' is not assignable to type '0 | 1'. Type '2' is not assignable to type '0 | 1'.
-game/js/skifx.js: TS2339: Property 'material' does not exist on type 'Object3D'.
 game/js/team.js: TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
 game/js/thumbs.js: TS2353: Object literal may only specify known properties, and 'samples' does not exist in type 'WebGLRenderTargetOptions'.
 game/js/timecycle.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.

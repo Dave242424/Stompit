@@ -26,6 +26,63 @@ function mergeByMaterial(group) {
   }
   return group;
 }
+// Bitar som skal slippe skyggekartet (userData.noShadow) kan bakes inn i en større mesh med aNoSh = 1 i hjørnene sine.
+// Da kaster de ikke skygge (noShadowDepth legger dem utenfor skyggekameraet) og får ikke skygge fra kartet (noShHook),
+// akkurat som når shadowSweep slår av castShadow og receiveShadow for en mesh for seg. Fjellskyggen får de som før.
+let noShDepth = null;
+function noShadowDepth() {
+  if (noShDepth) return noShDepth;
+  noShDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  noShDepth.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aNoSh;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nif ( aNoSh > 0.5 ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );');
+  };
+  noShDepth.customProgramCacheKey = () => 'nosh';
+  return noShDepth;
+}
+function noShHook(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aNoSh; varying float vNoSh;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNoSh = aNoSh;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNoSh;')
+    .replace('if ( receiveShadow ) {', 'if ( receiveShadow && vNoSh < 0.5 ) {');
+}
+// Slår sammen bitene med fast farge til én mesh med fargen lagt i hjørnene (vertex colors), så de koster ett kall
+// til sammen. Bare vanlige Lambert-bitar uten kart, glød eller egen shader. keep: materialer som skal stå for seg
+// (fargene som kan velges i spillet, og stoff med egen shader).
+let fixedColMat = null;
+function mergeFixedColors(group, keep) {
+  const L = [];
+  for (const o of [...group.children]) {
+    const m = o.material;
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || Array.isArray(m) || o.children.length || !o.geometry.attributes.normal) continue;
+    if (!m.isMeshLambertMaterial || keep.has(m) || m.map || m.vertexColors || m.transparent || m.side !== THREE.FrontSide
+      || m.emissive.getHex() || m.hasOwnProperty('onBeforeCompile')) continue;
+    o.updateMatrix(); const g = o.geometry.clone(); g.applyMatrix4(o.matrix); L.push({ g, o });
+  }
+  if (L.length < 2) return group;
+  let nv = 0, ni = 0; for (const { g } of L) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+  const P = new Float32Array(nv * 3), Nn = new Float32Array(nv * 3), UV = new Float32Array(nv * 2), C = new Float32Array(nv * 3), NS = new Float32Array(nv), I = new Uint32Array(ni);
+  let vo = 0, io = 0;
+  for (const { g, o } of L) {
+    const n = g.attributes.position.count, c = o.material.color;
+    P.set(g.attributes.position.array, vo * 3); Nn.set(g.attributes.normal.array, vo * 3); if (g.attributes.uv) UV.set(g.attributes.uv.array, vo * 2);
+    for (let k = 0; k < n; k++) { C[(vo + k) * 3] = c.r; C[(vo + k) * 3 + 1] = c.g; C[(vo + k) * 3 + 2] = c.b; }
+    if (o.userData.noShadow) NS.fill(1, vo, vo + n);
+    if (g.index) for (let k = 0; k < g.index.count; k++) I[io++] = g.index.array[k] + vo; else for (let k = 0; k < n; k++) I[io++] = vo + k;
+    vo += n; group.remove(o);
+  }
+  const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(P, 3)); m.setAttribute('normal', new THREE.BufferAttribute(Nn, 3));
+  m.setAttribute('uv', new THREE.BufferAttribute(UV, 2)); m.setAttribute('color', new THREE.BufferAttribute(C, 3)); m.setAttribute('aNoSh', new THREE.BufferAttribute(NS, 1));
+  m.setIndex(new THREE.BufferAttribute(I, 1)); m.computeBoundingSphere();
+  if (!fixedColMat) {
+    fixedColMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    fixedColMat.onBeforeCompile = sh => { litHook(sh); noShHook(sh); }; fixedColMat.customProgramCacheKey = () => 'fixcol';
+  }
+  const mm = new THREE.Mesh(m, fixedColMat);
+  if (L.every(e => e.o.userData.noShadow)) mm.userData.noShadow = true; else if (L.some(e => e.o.userData.noShadow)) mm.customDepthMaterial = noShadowDepth();
+  group.add(mm);
+  return group;
+}
 function aim(m, a, b, sx = 1) {
   _dd.subVectors(b, a); const l = _dd.length() || 1e-3;
   m.position.copy(a); m.quaternion.setFromUnitVectors(_up, _dd.multiplyScalar(1 / l)); m.scale.set(sx, l, 1);
@@ -98,23 +155,65 @@ const SKI_SHAPE = {
 };
 const skiW = t => SKI_SHAPE.allround.w(t), skiRise = t => SKI_SHAPE.allround.rise(t);
 const skiTh = t => 0.012 + 0.012 * Math.sin(Math.PI * clamp(t, 0, 1));
+// Bindingen: plate, forbak med tåkopp og hælbinding med brems. Den bakes inn i skigeometrien (se skiGeo), så hver ski
+// tegnes med to kall i stedet for seks. Delene med fast farge får fargen i aFix (a = 1). Toppen av hælen har skifargen
+// og grafikken, som overflaten (a = 0). Metalldelene er for små til å gi synlig skygge og slipper skyggekartet
+// (aNoSh = 1, se noShHook). Lages én gang.
+let skiHW = null;
+function skiHardware() {
+  if (skiHW) return skiHW;
+  const fix = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b, 1]; };
+  const bind = fix(0x2B3036), metal = fix(0xB4BCC2), din = fix(0xD12A2F), top = [0, 0, 0, 0];
+  const bx = (w, h, d, f, x, y, z) => [new THREE.BoxGeometry(w, h, d).translate(x, y, z), f];
+  const parts = [
+    bx(0.07, 0.016, 0.38, bind, 0, 0.032, 0.02),
+    bx(0.074, 0.038, 0.075, bind, 0, 0.058, 0.2), bx(0.06, 0.02, 0.03, metal, 0, 0.074, 0.165),
+    bx(0.074, 0.06, 0.09, bind, 0, 0.068, -0.15), bx(0.05, 0.018, 0.05, top, 0, 0.1, -0.155),
+    bx(0.008, 0.008, 0.11, metal, -0.045, 0.03, -0.17), bx(0.008, 0.008, 0.11, metal, 0.045, 0.03, -0.17),
+    [new THREE.CylinderGeometry(0.037, 0.037, 0.074, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(0, 0.058, 0.2375), bind],
+    bx(0.03, 0.004, 0.022, din, 0, 0.0785, 0.215),
+    [new THREE.BoxGeometry(0.05, 0.012, 0.11).rotateX(-0.35).translate(0, 0.106, -0.21), bind],
+    bx(0.05, 0.004, 0.06, bind, 0, 0.044, -0.06)];
+  const P = [], N = [], UV = [], F = [], NS = [], I = [];
+  for (const [g, f] of parts) {
+    const v0 = P.length / 3, n = g.attributes.position.count;
+    P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); UV.push(...g.attributes.uv.array);
+    for (let k = 0; k < n; k++) { F.push(...f); NS.push(f === metal ? 1 : 0); }
+    for (const k of g.index.array) I.push(k + v0);
+    g.dispose();
+  }
+  return (skiHW = { P, N: Float32Array.from(N), UV, F, NS, I });
+}
 function skiGeo(type = 'allround') {
   const S = SKI_SHAPE[type] || SKI_SHAPE.allround;
-  const P = [], UV = [], T = [], idx = [], top = [], rest = [];
+  const P = [], UV = [], T = [], F = [], top = [], rest = [];
   for (let k = 0; k <= SKI_N; k++) {
     const t = k / SKI_N, z = (t - 0.5) * SKI_L, w = S.w(t), y = S.rise(t), h = skiTh(t);
-    P.push(-w, y + h, z, w, y + h, z, -w, y, z, w, y, z); UV.push(0, t, 1, t, 0, t, 1, t); T.push(t, t, t, t);
+    P.push(-w, y + h, z, w, y + h, z, -w, y, z, w, y, z); UV.push(0, t, 1, t, 0, t, 1, t); T.push(t, t, t, t); F.push(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     if (k) { const a = (k - 1) * 4, b = k * 4;
       top.push(a, b, a + 1, a + 1, b, b + 1);
       rest.push(a + 2, a + 3, b + 2, a + 3, b + 3, b + 2, a, a + 2, b, a + 2, b + 2, b, a + 1, b + 1, a + 3, a + 3, b + 1, b + 3); }
   }
   const e = SKI_N * 4; rest.push(0, 1, 2, 1, 3, 2, e, e + 2, e + 1, e + 1, e + 2, e + 3);
+  // Bindingen henger på overflaten (materiale 0). Midt på skia (t = 0,5) flytter ikke bøyen den, akkurat som før.
+  const H = skiHardware(), hw0 = P.length / 3, hw = H.I.map(k => k + hw0), NS = new Array(hw0).fill(0).concat(H.NS);
+  P.push(...H.P); UV.push(...H.UV); F.push(...H.F); for (let k = 0; k < H.N.length / 3; k++) T.push(0.5);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
-  g.setIndex([...top, ...rest]); g.addGroup(0, top.length, 0); g.addGroup(top.length, rest.length, 1);
+  g.setAttribute('aFix', new THREE.Float32BufferAttribute(F, 4)); g.setAttribute('aNoSh', new THREE.Float32BufferAttribute(NS, 1));
+  g.setIndex([...top, ...hw, ...rest]); g.addGroup(0, top.length + hw.length, 0); g.addGroup(top.length + hw.length, rest.length, 1);
   g.computeVertexNormals();
-  g.userData = { base: Float32Array.from(P), ts: Float32Array.from(T) };
+  // Bindingen beholder normalene fra sine egne former (de glatte på den runde tåkoppen)
+  /** @type {Float32Array} */ (g.attributes.normal.array).set(H.N, hw0 * 3);
+  g.userData = { base: Float32Array.from(P), ts: Float32Array.from(T), hw0, hwN: H.N };
   return g;
+}
+// Overflaten av skia: der aFix.a = 1 (bindingen) brukes fargen i aFix i stedet for skifargen og grafikken
+function skiFixHook(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aFix; varying vec4 vFix;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFix = aFix;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vFix;')
+    .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, vFix.rgb, vFix.a );');
 }
 // Bytter form og grafikk på skiene til spilleren etter skitypen som er valgt
 function applySkiLook() {
@@ -124,23 +223,15 @@ function applySkiLook() {
   SKP.mats.skiTop.map = skiTexture(type); SKP.mats.skiTop.needsUpdate = true;
 }
 function skiMesh(top) {
-  if (!skiParts) skiParts = { base: new THREE.MeshLambertMaterial({ color: 0x15181B }), bind: new THREE.MeshLambertMaterial({ color: 0x2B3036 }), metal: new THREE.MeshLambertMaterial({ color: 0xB4BCC2 }), din: new THREE.MeshLambertMaterial({ color: 0xD12A2F }) };
+  if (!skiParts) skiParts = { base: new THREE.MeshLambertMaterial({ color: 0x15181B }) };
   const type = typeof skiType !== 'undefined' ? skiType : 'allround';
   top.map = skiTexture(type); top.needsUpdate = true;
+  // Overflaten har både lysene fra lighting.js og fargene til bindingen (se skiFixHook)
+  if (!top.userData.skiFix) { top.userData.skiFix = true; top.onBeforeCompile = sh => { litHook(sh); skiFixHook(sh); noShHook(sh); }; top.customProgramCacheKey = () => 'skifix'; }
   const g = new THREE.Group(), m = new THREE.Mesh(skiGeo(type), [top, skiParts.base]);
+  m.customDepthMaterial = noShadowDepth();
   g.add(m); g.userData.ski = m; g.userData.flex = 0;
-  // Bindingen: plate, forbak med tåkopp og hælbinding med brems
-  g.add(box(0.07, 0.016, 0.38, skiParts.bind, 0, 0.032, 0.02));
-  g.add(box(0.074, 0.038, 0.075, skiParts.bind, 0, 0.058, 0.2)); g.add(box(0.06, 0.02, 0.03, skiParts.metal, 0, 0.074, 0.165));
-  g.add(box(0.074, 0.06, 0.09, skiParts.bind, 0, 0.068, -0.15)); g.add(box(0.05, 0.018, 0.05, top, 0, 0.1, -0.155));
-  for (const sx of [-1, 1]) g.add(box(0.008, 0.008, 0.11, skiParts.metal, sx * 0.045, 0.03, -0.17));
-  { const tf = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.037, 0.074, 12, 1, false, 0, Math.PI), skiParts.bind); tf.rotation.set(0, 0, Math.PI / 2); tf.position.set(0, 0.058, 0.2375); g.add(tf); }
-  g.add(box(0.03, 0.004, 0.022, skiParts.din, 0, 0.0785, 0.215));
-  { const lv = box(0.05, 0.012, 0.11, skiParts.bind, 0, 0.106, -0.21); lv.rotation.x = -0.35; g.add(lv); }
-  g.add(box(0.05, 0.004, 0.06, skiParts.bind, 0, 0.044, -0.06));
-  // Metalldelene er for små til å gi synlig skygge: de slipper skyggekartet
-  for (const c of g.children) if (c.material === skiParts.metal) c.userData.noShadow = true;
-  return mergeByMaterial(g);
+  return g;
 }
 // Ski under trykk bøyer seg: midten presses ned mot snøen og tupp og hale løftes. Litt spenn (camber) når de står ubelastet.
 function bendSki(g, flex) {
@@ -149,6 +240,7 @@ function bendSki(g, flex) {
   const geo = g.userData.ski.geometry, P = geo.attributes.position.array, B = geo.userData.base, T = geo.userData.ts;
   for (let i = 0; i < T.length; i++) { const u = 2 * T[i] - 1; P[i * 3 + 1] = B[i * 3 + 1] + flex * u * u; }
   geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+  if (geo.userData.hwN) /** @type {Float32Array} */ (geo.attributes.normal.array).set(geo.userData.hwN, geo.userData.hw0 * 3);
 }
 // Deler trekantene i grupper etter høyden på midtpunktet, så fargefelt kan få egne materialer.
 // Standard: alt mellom y0 og y1 får materiale 1, resten 0. pick(y) kan velge fritt.
@@ -228,8 +320,10 @@ function buildSkier() {
   // Den sammenhengende kroppen med skjelett over de gamle delene, som nå bare bærer posituren
   SKP.skin = buildBody(inner, { thigh: SKP.thigh, shin: SKP.shin, kneeJ: SKP.kneeJ, upper: SKP.upper, fore: SKP.fore, elbowJ: SKP.elbowJ, hand: SKP.hand, torso: SKP.torso, stripe: SKP.stripe, head: SKP.head, boot: SKP.boot }, SKP.mats);
   SKP.skin.root = root;
-  // Støvlene (med spennene fra buildBody) slås sammen per materiale
-  for (const b of SKP.boot) mergeByMaterial(b);
+  // Støvlene (med spennene fra buildBody): skallet, spennestengene og spennene har faste farger og blir én mesh.
+  // Sålen (vottefargen, med snø) og buksekanten kan få ny farge, så de slås sammen hver for seg.
+  const editable = new Set(Object.values(SKP.mats));
+  for (const b of SKP.boot) { mergeFixedColors(b, editable); mergeByMaterial(b); }
   SKP.v = { H: new THREE.Vector3(), A: new THREE.Vector3(), K: new THREE.Vector3(), C: new THREE.Vector3(), P: new THREE.Vector3(), S: new THREE.Vector3(),
     E: new THREE.Vector3(), W: new THREE.Vector3(), T: new THREE.Vector3(), pole: new THREE.Vector3(), tmp: new THREE.Vector3() };
   sk.pose = { c: 0.2, lean: 0, plough: 0, plant: 0 };
