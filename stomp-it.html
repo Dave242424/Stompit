@@ -7461,7 +7461,7 @@ function startRide(L) {
   const T = LIFT_TYPES[L.type], S = SEATS[L.type], ground = onGroundLift(L.type);
   sk.ride = { L, t: 0, dur: ground ? clamp(L.len / T.speed / 6, 8, 20) : clamp(L.plen / T.speed / 5, 14, 34), seat: S ? (L.type === 'gondola' ? 0 : Math.floor(S.length / 2)) : -1, m: null, mates: [] };
   if (S) sk.ride.mates = S.map((q, i) => i !== sk.ride.seat && Math.random() < (L.type === 'gondola' ? 0.5 : 0.6) ? Math.floor(Math.random() * 10) : -1);
-  sk.vel.set(0, 0, 0);
+  sk.vel.set(0, 0, 0); sfx('liftOn');
   flash('On ' + L.name, 'Hold Space to speed up · E skips · C changes camera', 2.6);
 }
 const _rdq = new THREE.Quaternion(), _rde = new THREE.Euler(0, 0, 0, 'YXZ'), _rdv = new THREE.Vector3(), _rds1 = new THREE.Vector3(1, 1, 1);
@@ -7492,7 +7492,7 @@ function topSpot(L) {
 function endRide() {
   const L = sk.ride.L; sk.ride = null;
   const p = topSpot(L);
-  placeSkier(p.x, p.z, null);
+  placeSkier(p.x, p.z, null); sfx('liftOff');
   flash('Top of ' + L.name, Math.round(L.topH) + ' m', 1.8);
 }
 
@@ -8490,6 +8490,63 @@ function mergeByMaterial(group) {
   }
   return group;
 }
+// Bitar som skal slippe skyggekartet (userData.noShadow) kan bakes inn i en større mesh med aNoSh = 1 i hjørnene sine.
+// Da kaster de ikke skygge (noShadowDepth legger dem utenfor skyggekameraet) og får ikke skygge fra kartet (noShHook),
+// akkurat som når shadowSweep slår av castShadow og receiveShadow for en mesh for seg. Fjellskyggen får de som før.
+let noShDepth = null;
+function noShadowDepth() {
+  if (noShDepth) return noShDepth;
+  noShDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  noShDepth.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aNoSh;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nif ( aNoSh > 0.5 ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );');
+  };
+  noShDepth.customProgramCacheKey = () => 'nosh';
+  return noShDepth;
+}
+function noShHook(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aNoSh; varying float vNoSh;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNoSh = aNoSh;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNoSh;')
+    .replace('if ( receiveShadow ) {', 'if ( receiveShadow && vNoSh < 0.5 ) {');
+}
+// Slår sammen bitene med fast farge til én mesh med fargen lagt i hjørnene (vertex colors), så de koster ett kall
+// til sammen. Bare vanlige Lambert-bitar uten kart, glød eller egen shader. keep: materialer som skal stå for seg
+// (fargene som kan velges i spillet, og stoff med egen shader).
+let fixedColMat = null;
+function mergeFixedColors(group, keep) {
+  const L = [];
+  for (const o of [...group.children]) {
+    const m = o.material;
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || Array.isArray(m) || o.children.length || !o.geometry.attributes.normal) continue;
+    if (!m.isMeshLambertMaterial || keep.has(m) || m.map || m.vertexColors || m.transparent || m.side !== THREE.FrontSide
+      || m.emissive.getHex() || m.hasOwnProperty('onBeforeCompile')) continue;
+    o.updateMatrix(); const g = o.geometry.clone(); g.applyMatrix4(o.matrix); L.push({ g, o });
+  }
+  if (L.length < 2) return group;
+  let nv = 0, ni = 0; for (const { g } of L) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+  const P = new Float32Array(nv * 3), Nn = new Float32Array(nv * 3), UV = new Float32Array(nv * 2), C = new Float32Array(nv * 3), NS = new Float32Array(nv), I = new Uint32Array(ni);
+  let vo = 0, io = 0;
+  for (const { g, o } of L) {
+    const n = g.attributes.position.count, c = o.material.color;
+    P.set(g.attributes.position.array, vo * 3); Nn.set(g.attributes.normal.array, vo * 3); if (g.attributes.uv) UV.set(g.attributes.uv.array, vo * 2);
+    for (let k = 0; k < n; k++) { C[(vo + k) * 3] = c.r; C[(vo + k) * 3 + 1] = c.g; C[(vo + k) * 3 + 2] = c.b; }
+    if (o.userData.noShadow) NS.fill(1, vo, vo + n);
+    if (g.index) for (let k = 0; k < g.index.count; k++) I[io++] = g.index.array[k] + vo; else for (let k = 0; k < n; k++) I[io++] = vo + k;
+    vo += n; group.remove(o);
+  }
+  const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(P, 3)); m.setAttribute('normal', new THREE.BufferAttribute(Nn, 3));
+  m.setAttribute('uv', new THREE.BufferAttribute(UV, 2)); m.setAttribute('color', new THREE.BufferAttribute(C, 3)); m.setAttribute('aNoSh', new THREE.BufferAttribute(NS, 1));
+  m.setIndex(new THREE.BufferAttribute(I, 1)); m.computeBoundingSphere();
+  if (!fixedColMat) {
+    fixedColMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    fixedColMat.onBeforeCompile = sh => { litHook(sh); noShHook(sh); }; fixedColMat.customProgramCacheKey = () => 'fixcol';
+  }
+  const mm = new THREE.Mesh(m, fixedColMat);
+  if (L.every(e => e.o.userData.noShadow)) mm.userData.noShadow = true; else if (L.some(e => e.o.userData.noShadow)) mm.customDepthMaterial = noShadowDepth();
+  group.add(mm);
+  return group;
+}
 function aim(m, a, b, sx = 1) {
   _dd.subVectors(b, a); const l = _dd.length() || 1e-3;
   m.position.copy(a); m.quaternion.setFromUnitVectors(_up, _dd.multiplyScalar(1 / l)); m.scale.set(sx, l, 1);
@@ -8562,23 +8619,65 @@ const SKI_SHAPE = {
 };
 const skiW = t => SKI_SHAPE.allround.w(t), skiRise = t => SKI_SHAPE.allround.rise(t);
 const skiTh = t => 0.012 + 0.012 * Math.sin(Math.PI * clamp(t, 0, 1));
+// Bindingen: plate, forbak med tåkopp og hælbinding med brems. Den bakes inn i skigeometrien (se skiGeo), så hver ski
+// tegnes med to kall i stedet for seks. Delene med fast farge får fargen i aFix (a = 1). Toppen av hælen har skifargen
+// og grafikken, som overflaten (a = 0). Metalldelene er for små til å gi synlig skygge og slipper skyggekartet
+// (aNoSh = 1, se noShHook). Lages én gang.
+let skiHW = null;
+function skiHardware() {
+  if (skiHW) return skiHW;
+  const fix = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b, 1]; };
+  const bind = fix(0x2B3036), metal = fix(0xB4BCC2), din = fix(0xD12A2F), top = [0, 0, 0, 0];
+  const bx = (w, h, d, f, x, y, z) => [new THREE.BoxGeometry(w, h, d).translate(x, y, z), f];
+  const parts = [
+    bx(0.07, 0.016, 0.38, bind, 0, 0.032, 0.02),
+    bx(0.074, 0.038, 0.075, bind, 0, 0.058, 0.2), bx(0.06, 0.02, 0.03, metal, 0, 0.074, 0.165),
+    bx(0.074, 0.06, 0.09, bind, 0, 0.068, -0.15), bx(0.05, 0.018, 0.05, top, 0, 0.1, -0.155),
+    bx(0.008, 0.008, 0.11, metal, -0.045, 0.03, -0.17), bx(0.008, 0.008, 0.11, metal, 0.045, 0.03, -0.17),
+    [new THREE.CylinderGeometry(0.037, 0.037, 0.074, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(0, 0.058, 0.2375), bind],
+    bx(0.03, 0.004, 0.022, din, 0, 0.0785, 0.215),
+    [new THREE.BoxGeometry(0.05, 0.012, 0.11).rotateX(-0.35).translate(0, 0.106, -0.21), bind],
+    bx(0.05, 0.004, 0.06, bind, 0, 0.044, -0.06)];
+  const P = [], N = [], UV = [], F = [], NS = [], I = [];
+  for (const [g, f] of parts) {
+    const v0 = P.length / 3, n = g.attributes.position.count;
+    P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); UV.push(...g.attributes.uv.array);
+    for (let k = 0; k < n; k++) { F.push(...f); NS.push(f === metal ? 1 : 0); }
+    for (const k of g.index.array) I.push(k + v0);
+    g.dispose();
+  }
+  return (skiHW = { P, N: Float32Array.from(N), UV, F, NS, I });
+}
 function skiGeo(type = 'allround') {
   const S = SKI_SHAPE[type] || SKI_SHAPE.allround;
-  const P = [], UV = [], T = [], idx = [], top = [], rest = [];
+  const P = [], UV = [], T = [], F = [], top = [], rest = [];
   for (let k = 0; k <= SKI_N; k++) {
     const t = k / SKI_N, z = (t - 0.5) * SKI_L, w = S.w(t), y = S.rise(t), h = skiTh(t);
-    P.push(-w, y + h, z, w, y + h, z, -w, y, z, w, y, z); UV.push(0, t, 1, t, 0, t, 1, t); T.push(t, t, t, t);
+    P.push(-w, y + h, z, w, y + h, z, -w, y, z, w, y, z); UV.push(0, t, 1, t, 0, t, 1, t); T.push(t, t, t, t); F.push(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     if (k) { const a = (k - 1) * 4, b = k * 4;
       top.push(a, b, a + 1, a + 1, b, b + 1);
       rest.push(a + 2, a + 3, b + 2, a + 3, b + 3, b + 2, a, a + 2, b, a + 2, b + 2, b, a + 1, b + 1, a + 3, a + 3, b + 1, b + 3); }
   }
   const e = SKI_N * 4; rest.push(0, 1, 2, 1, 3, 2, e, e + 2, e + 1, e + 1, e + 2, e + 3);
+  // Bindingen henger på overflaten (materiale 0). Midt på skia (t = 0,5) flytter ikke bøyen den, akkurat som før.
+  const H = skiHardware(), hw0 = P.length / 3, hw = H.I.map(k => k + hw0), NS = new Array(hw0).fill(0).concat(H.NS);
+  P.push(...H.P); UV.push(...H.UV); F.push(...H.F); for (let k = 0; k < H.N.length / 3; k++) T.push(0.5);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
-  g.setIndex([...top, ...rest]); g.addGroup(0, top.length, 0); g.addGroup(top.length, rest.length, 1);
+  g.setAttribute('aFix', new THREE.Float32BufferAttribute(F, 4)); g.setAttribute('aNoSh', new THREE.Float32BufferAttribute(NS, 1));
+  g.setIndex([...top, ...hw, ...rest]); g.addGroup(0, top.length + hw.length, 0); g.addGroup(top.length + hw.length, rest.length, 1);
   g.computeVertexNormals();
-  g.userData = { base: Float32Array.from(P), ts: Float32Array.from(T) };
+  // Bindingen beholder normalene fra sine egne former (de glatte på den runde tåkoppen)
+  /** @type {Float32Array} */ (g.attributes.normal.array).set(H.N, hw0 * 3);
+  g.userData = { base: Float32Array.from(P), ts: Float32Array.from(T), hw0, hwN: H.N };
   return g;
+}
+// Overflaten av skia: der aFix.a = 1 (bindingen) brukes fargen i aFix i stedet for skifargen og grafikken
+function skiFixHook(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aFix; varying vec4 vFix;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFix = aFix;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vFix;')
+    .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, vFix.rgb, vFix.a );');
 }
 // Bytter form og grafikk på skiene til spilleren etter skitypen som er valgt
 function applySkiLook() {
@@ -8588,23 +8687,15 @@ function applySkiLook() {
   SKP.mats.skiTop.map = skiTexture(type); SKP.mats.skiTop.needsUpdate = true;
 }
 function skiMesh(top) {
-  if (!skiParts) skiParts = { base: new THREE.MeshLambertMaterial({ color: 0x15181B }), bind: new THREE.MeshLambertMaterial({ color: 0x2B3036 }), metal: new THREE.MeshLambertMaterial({ color: 0xB4BCC2 }), din: new THREE.MeshLambertMaterial({ color: 0xD12A2F }) };
+  if (!skiParts) skiParts = { base: new THREE.MeshLambertMaterial({ color: 0x15181B }) };
   const type = typeof skiType !== 'undefined' ? skiType : 'allround';
   top.map = skiTexture(type); top.needsUpdate = true;
+  // Overflaten har både lysene fra lighting.js og fargene til bindingen (se skiFixHook)
+  if (!top.userData.skiFix) { top.userData.skiFix = true; top.onBeforeCompile = sh => { litHook(sh); skiFixHook(sh); noShHook(sh); }; top.customProgramCacheKey = () => 'skifix'; }
   const g = new THREE.Group(), m = new THREE.Mesh(skiGeo(type), [top, skiParts.base]);
+  m.customDepthMaterial = noShadowDepth();
   g.add(m); g.userData.ski = m; g.userData.flex = 0;
-  // Bindingen: plate, forbak med tåkopp og hælbinding med brems
-  g.add(box(0.07, 0.016, 0.38, skiParts.bind, 0, 0.032, 0.02));
-  g.add(box(0.074, 0.038, 0.075, skiParts.bind, 0, 0.058, 0.2)); g.add(box(0.06, 0.02, 0.03, skiParts.metal, 0, 0.074, 0.165));
-  g.add(box(0.074, 0.06, 0.09, skiParts.bind, 0, 0.068, -0.15)); g.add(box(0.05, 0.018, 0.05, top, 0, 0.1, -0.155));
-  for (const sx of [-1, 1]) g.add(box(0.008, 0.008, 0.11, skiParts.metal, sx * 0.045, 0.03, -0.17));
-  { const tf = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.037, 0.074, 12, 1, false, 0, Math.PI), skiParts.bind); tf.rotation.set(0, 0, Math.PI / 2); tf.position.set(0, 0.058, 0.2375); g.add(tf); }
-  g.add(box(0.03, 0.004, 0.022, skiParts.din, 0, 0.0785, 0.215));
-  { const lv = box(0.05, 0.012, 0.11, skiParts.bind, 0, 0.106, -0.21); lv.rotation.x = -0.35; g.add(lv); }
-  g.add(box(0.05, 0.004, 0.06, skiParts.bind, 0, 0.044, -0.06));
-  // Metalldelene er for små til å gi synlig skygge: de slipper skyggekartet
-  for (const c of g.children) if (c.material === skiParts.metal) c.userData.noShadow = true;
-  return mergeByMaterial(g);
+  return g;
 }
 // Ski under trykk bøyer seg: midten presses ned mot snøen og tupp og hale løftes. Litt spenn (camber) når de står ubelastet.
 function bendSki(g, flex) {
@@ -8613,6 +8704,7 @@ function bendSki(g, flex) {
   const geo = g.userData.ski.geometry, P = geo.attributes.position.array, B = geo.userData.base, T = geo.userData.ts;
   for (let i = 0; i < T.length; i++) { const u = 2 * T[i] - 1; P[i * 3 + 1] = B[i * 3 + 1] + flex * u * u; }
   geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+  if (geo.userData.hwN) /** @type {Float32Array} */ (geo.attributes.normal.array).set(geo.userData.hwN, geo.userData.hw0 * 3);
 }
 // Deler trekantene i grupper etter høyden på midtpunktet, så fargefelt kan få egne materialer.
 // Standard: alt mellom y0 og y1 får materiale 1, resten 0. pick(y) kan velge fritt.
@@ -8692,8 +8784,10 @@ function buildSkier() {
   // Den sammenhengende kroppen med skjelett over de gamle delene, som nå bare bærer posituren
   SKP.skin = buildBody(inner, { thigh: SKP.thigh, shin: SKP.shin, kneeJ: SKP.kneeJ, upper: SKP.upper, fore: SKP.fore, elbowJ: SKP.elbowJ, hand: SKP.hand, torso: SKP.torso, stripe: SKP.stripe, head: SKP.head, boot: SKP.boot }, SKP.mats);
   SKP.skin.root = root;
-  // Støvlene (med spennene fra buildBody) slås sammen per materiale
-  for (const b of SKP.boot) mergeByMaterial(b);
+  // Støvlene (med spennene fra buildBody): skallet, spennestengene og spennene har faste farger og blir én mesh.
+  // Sålen (vottefargen, med snø) og buksekanten kan få ny farge, så de slås sammen hver for seg.
+  const editable = new Set(Object.values(SKP.mats));
+  for (const b of SKP.boot) { mergeFixedColors(b, editable); mergeByMaterial(b); }
   SKP.v = { H: new THREE.Vector3(), A: new THREE.Vector3(), K: new THREE.Vector3(), C: new THREE.Vector3(), P: new THREE.Vector3(), S: new THREE.Vector3(),
     E: new THREE.Vector3(), W: new THREE.Vector3(), T: new THREE.Vector3(), pole: new THREE.Vector3(), tmp: new THREE.Vector3() };
   sk.pose = { c: 0.2, lean: 0, plough: 0, plant: 0 };
@@ -11464,7 +11558,7 @@ function cycleGear() {
   // På Stomp Mountain er det ingen langrennsløyper, så langrennsskiene er ikke med i rekken der
   const order = Object.keys(GEAR).filter(k => gearOK(k) && !GEAR[k].hidden && !(k === 'xc' && PLAY && PLAY.id === 'mountain'));
   const g = order[(order.indexOf(sk.gear) + 1) % order.length];
-  setGear(g); gearStrip(order); if (typeof mtnAsSync === 'function' && PLAY && PLAY.id === 'mountain') mtnAsSync(); flash(GEAR[g].name, { board: 'No poles: Q pushes with your back foot', sled: 'Steer with A/D, brake with S', bike: 'Q pedals, S brakes, space jumps', xc: 'W skates, Q poles, E shoots at the range', scooter: 'W throttles, S brakes, A/D steers', dogs: 'W: Mush! S brakes, A/D steers' }[g] || '', 1.4);
+  setGear(g); sfx('gear'); gearStrip(order); if (typeof mtnAsSync === 'function' && PLAY && PLAY.id === 'mountain') mtnAsSync(); flash(GEAR[g].name, { board: 'No poles: Q pushes with your back foot', sled: 'Steer with A/D, brake with S', bike: 'Q pedals, S brakes, space jumps', xc: 'W skates, Q poles, E shoots at the range', scooter: 'W throttles, S brakes, A/D steers', dogs: 'W: Mush! S brakes, A/D steers' }[g] || '', 1.4);
 }
 // Stripen som viser alt utstyret når du trykker G, med det du har nå uthevet. Forsvinner etter to sekunder.
 let gearStripT = 0;
@@ -24431,6 +24525,95 @@ function synBuild(ac) {
   setTimeout(next, 30);
 }
 
+/* ================= Små lydeffekter laget i koden (ZzFX) ================= */
+/*
+  Lydgeneratoren er buildSamples fra ZzFX v1.4.0 av Frank Force (https://github.com/KilledByAPixel/ZzFX),
+  skrevet om til en vanlig funksjon med samplingsraten som første argument. Resten av ZzFX (egen AudioContext og
+  avspilling) er ikke med: lydene lages én gang i initAudio og spilles med playBuf gjennom spillets egen lydkjede
+  (lydbryteren, volumet for effekter og kompressoren).
+
+  ZzFX MIT License
+
+  Copyright (c) 2019 - Frank Force
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+*/
+// Parameterne i samme rekkefølge som i ZzFX, så lyder fra ZzFX-verktøyet kan limes rett inn (uten sampleRate først):
+// volum, tilfeldighet, frekvens, attack, sustain, release, form (0 sinus, 1 trekant, 2 sag, 3 tan, 4 støy, 5 firkant),
+// formkurve, glid, glid i glidet, tonehopp, tid før hoppet, gjentak, støy, modulasjon, bitknusing, ekko, sustainvolum,
+// decay, tremolo, filter (over 0 høypass, under 0 lavpass, i Hz)
+function zzfxBuild(sampleRate, volume = 1, randomness = .05, frequency = 220, attack = 0, sustain = 0, release = .1, shape = 0, shapeCurve = 1,
+  slide = 0, deltaSlide = 0, pitchJump = 0, pitchJumpTime = 0, repeatTime = 0, noise = 0, modulation = 0, bitCrush = 0, delay = 0,
+  sustainVolume = 1, decay = 0, tremolo = 0, filter = 0) {
+  const PI2 = Math.PI * 2, abs = Math.abs, sign = v => v < 0 ? -1 : 1;
+  let startSlide = slide *= 500 * PI2 / sampleRate / sampleRate,
+    startFrequency = frequency *= (1 + randomness * 2 * Math.random() - randomness) * PI2 / sampleRate,
+    modOffset = 0, repeat = 0, crush = 0, jump = 1, length, b, t = 0, i = 0, s = 0, f;
+  // Biquad-filter (lavpass eller høypass)
+  const quality = 2, w = PI2 * abs(filter) * 2 / sampleRate, cos = Math.cos(w), alpha = Math.sin(w) / 2 / quality,
+    a0 = 1 + alpha, a1 = -2 * cos / a0, a2 = (1 - alpha) / a0, b0 = (1 + sign(filter) * cos) / 2 / a0, b1 = -(sign(filter) + cos) / a0, b2 = b0;
+  let x2 = 0, x1 = 0, y2 = 0, y1 = 0;
+  // Tidene i sekunder blir antall samples. Attack er aldri helt 0, så lyden ikke starter med et smell.
+  attack = attack * sampleRate || 9; decay *= sampleRate; sustain *= sampleRate; release *= sampleRate; delay *= sampleRate;
+  deltaSlide *= 500 * PI2 / sampleRate ** 3; modulation *= PI2 / sampleRate; pitchJump *= PI2 / sampleRate; pitchJumpTime *= sampleRate;
+  repeatTime = repeatTime * sampleRate | 0;
+  length = attack + decay + sustain + release + delay | 0;
+  b = new Float32Array(length > 0 ? length : 0);
+  for (; i < length; b[i++] = s * volume) {
+    if (!(++crush % (bitCrush * 100 | 0))) {
+      // Bølgeformen
+      s = shape ? shape > 1 ? shape > 2 ? shape > 3 ? shape > 4 ? (t / PI2 % 1 < shapeCurve / 2 ? 1 : -1) : Math.sin(t ** 3)
+        : Math.max(Math.min(Math.tan(t), 1), -1) : 1 - (2 * t / PI2 % 2 + 2) % 2 : 1 - 4 * abs(Math.round(t / PI2) - t / PI2) : Math.sin(t);
+      // Tremolo, formkurven og omhylningskurven (attack, decay, sustain, release)
+      s = (repeatTime ? 1 - tremolo + tremolo * Math.sin(PI2 * i / repeatTime) : 1) * (shape > 4 ? s : sign(s) * abs(s) ** shapeCurve) *
+        (i < attack ? i / attack : i < attack + decay ? 1 - ((i - attack) / decay) * (1 - sustainVolume) : i < attack + decay + sustain ? sustainVolume
+          : i < length - delay ? (length - i - delay) / release * sustainVolume : 0);
+      // Ekkoet
+      s = delay ? s / 2 + (delay > i ? 0 : (i < length - delay ? 1 : (length - i) / delay) * b[i - delay | 0] / 2 / volume) : s;
+      if (filter) s = y1 = b2 * x2 + b1 * (x2 = x1) + b0 * (x1 = s) - a2 * y2 - a1 * (y2 = y1);
+    }
+    f = (frequency += slide += deltaSlide) * Math.cos(modulation * modOffset++);
+    t += f + f * noise * (i * i * PI2 % 2 - 1);
+    if (jump && ++jump > pitchJumpTime) { frequency += pitchJump; startFrequency += pitchJump; jump = 0; }
+    if (repeatTime && !(++repeat % repeatTime)) { frequency = startFrequency; slide = startSlide; jump ||= 1; }
+  }
+  return b;
+}
+// Lydene. Tilfeldigheten (andre tall) er 0 her: lydene lages én gang, og avspillingen varierer tonehøyden litt i stedet.
+const ZZ_SOUNDS = {
+  // Heisstolen tar deg i knehasene: et dumpt dunk som synker
+  liftOn: [1, 0, 85, 0, .03, .2, 0, 1, -.5, 0, 0, 0, 0, .4, 0, 0, 0, 1, 0, 0, -900],
+  // Bøylen i metall som slår ned (og opp igjen på toppen)
+  liftBar: [1, 0, 1400, 0, .01, .12, 1, 1, 0, 0, 0, 0, 0, 0, 23, 0, .03, 1, 0, 0, 0],
+  // Suset når du glir av stolen
+  liftOff: [.7, 0, 300, .06, .05, .3, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, -2000],
+  // Utstyret byttes: to raske klikk, som en binding som smekker igjen
+  gear: [1, 0, 2000, 0, 0, .025, 1, 1, 0, 0, 0, 0, 0, .3, 0, 0, .05, 1, 0, 0, 0],
+};
+const ZZB = {};
+function zzBuild(ac) {
+  for (const [k, p] of Object.entries(ZZ_SOUNDS)) {
+    const d = zzfxBuild(ac.sampleRate, ...p), buf = ac.createBuffer(1, d.length, ac.sampleRate);
+    buf.getChannelData(0).set(d); ZZB[k] = buf;
+  }
+}
+
 /* ================= Lyd ================= */
 // Alt lages i nettleseren med WebAudio: filtrert støy for vind og snø, enkle toner for signaler
 const SOUND_KEY = 'tromso-skitycoon-sound';
@@ -24479,12 +24662,14 @@ function initAudio() {
   snd.engine = { o: eo, g: eg };
   // Rail, skraping og landing som ekte bølgeformer (sfxsynth.js)
   synBuild(AC);
+  // Heisen og utstyret (zzfx.js)
+  zzBuild(AC);
 }
-// Spiller en ferdig lydbuffer
-function playBuf(buf, vol, rate = 1) {
+// Spiller en ferdig lydbuffer, eventuelt litt senere (after, i sekunder)
+function playBuf(buf, vol, rate = 1, after = 0) {
   if (!buf || !AC) return;
   const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = buf; s.playbackRate.value = rate; g.gain.value = vol;
-  s.connect(g).connect(busFx || master); s.start(AC.currentTime + 0.005);
+  s.connect(g).connect(busFx || master); s.start(AC.currentTime + 0.005 + after);
 }
 // Skrapet på railen: én løkke per type (stål, plast, tre), som skrus opp for den du sklir på
 function grindLoops() {
@@ -24758,6 +24943,10 @@ function sfx(name, k = 1) {
     }
     case 'cheer': for (let i = 0; i < 4; i++) burst(t + i * 0.12, 1.1 - i * 0.15, 'bandpass', 700 + i * 260, 0.16 * clamp(k, 0.3, 1.5), 0.7); break;
     case 'finish': [659, 784, 988, 1319].forEach((f, i) => tone(f, t + i * 0.11, 0.42, 'triangle', 0.13)); burst(t + 0.1, 1.4, 'highpass', 2600, 0.07); break;
+    // Heisen og utstyret (zzfx.js). Tonehøyden varierer litt fra gang til gang.
+    case 'liftOn': { const r = () => 0.95 + Math.random() * 0.1; playBuf(ZZB.liftOn, 0.45, r()); playBuf(ZZB.liftBar, 0.18, r(), 0.45); break; }
+    case 'liftOff': { const r = () => 0.95 + Math.random() * 0.1; playBuf(ZZB.liftBar, 0.15, 1.15 * r()); playBuf(ZZB.liftOff, 0.28, r(), 0.12); break; }
+    case 'gear': playBuf(ZZB.gear, 0.3, 0.95 + Math.random() * 0.1); break;
   }
 }
 
