@@ -19,6 +19,10 @@ Hele rutinen ligger i skillen `/publiser` (`.claude/skills/publiser/SKILL.md`).
 4. Sjekk at dette gir 0 treff i `stomp-it.html`:
    `grep -ciE "claude-(opus|sonnet|haiku|fable)|opus ?5|sonnet ?5|haiku ?5|fable ?5|@gmail" stomp-it.html`
 5. Publiser `stomp-it.html`.
+6. Commit og push til `main` på GitHub.
+
+Brukeren har gitt et fast ja: når en endring i spillet er ferdig og steg 1–4 er grønne, publiseres den og pushes uten å
+spørre først. Stopp ved første steg som ikke er grønt.
 
 ## Bygging
 - `python3 build.py` lager `stomp-it.html`. `python3 build.py test` lager `test.html` (three.js lokalt, til testene). `python3 build.py dev` lager `test-dev.html`.
