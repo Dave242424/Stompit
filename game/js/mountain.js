@@ -203,7 +203,8 @@ function mtnSetAs(a) { mtnAs = a; try { localStorage.setItem(AS_KEY, a); } catch
 // G i bakken bytter utstyr: kartet viser det samme neste gang (ski eller snowboard)
 function mtnAsSync() { if (mtnAs !== 'wing' && (sk.gear === 'ski' || sk.gear === 'board')) { mtnAs = sk.gear; try { localStorage.setItem(AS_KEY, mtnAs); } catch (e) { /* valgfritt */ } } }
 const MTN_SPOTS = [['mid', 'Mid Station', 'lift'], ['summit', 'Summit', 'peak'], ['park', 'Stomp Park', 'kick'], ['bigair', 'Big Air', 'jumps'], ['village', 'Village', 'home']];
-let mtnSel = null, mtnVB = null, mtnLinesC = null;
+// mtnHelp: hovedmenyen kartet ble åpnet fra var åpnet fra et anlegg du spiller (da står anlegget bak, ikke bildet)
+let mtnSel = null, mtnVB = null, mtnLinesC = null, mtnHelp;
 try { const v = JSON.parse(localStorage.getItem('stomp-mtn-sel') || 'null'); if (v && isFinite(v.x) && isFinite(v.z)) mtnSel = v; } catch (e) { /* valgfritt */ }
 function mtnLines() {
   if (!mtnLinesC) mtnLinesC = Object.entries(MTN.pistes).map(([k, [name, c, w, a]]) => {
@@ -276,7 +277,7 @@ function mtnSVG() {
   return s;
 }
 function mtnMap(opt = {}) {
-  if (opt.help !== undefined) mtnMap.help = opt.help;
+  if (opt.help !== undefined) mtnMap.help = mtnHelp = opt.help;
   const onMtn = !!(PLAY && PLAY.id === 'mountain' && mode === 'ski'), inRun = !!(PLAY && mode === 'ski' && sk.comp && sk.comp.E.preset);
   // Mens kartet er oppe står alt stille. På fjellet kjører du videre i samme fart etterpå.
   if (onMtn) PLAY.menu = true;
@@ -285,7 +286,7 @@ function mtnMap(opt = {}) {
   const M = MTN_MAP;
   if (!mtnVB) mtnVB = { x: M.x0, y: M.z0, w: M.w, h: M.h };
   const ib = (m, icon, label, extra = '') => `<button class="btn ib" data-m="${m}" aria-label="${label}" title="${label}"${extra}>${pcIcon(icon)}</button>`;
-  const back = onMtn || inRun;
+  const back = onMtn || inRun, home = !back && mtnHelp !== true;
   const btns = (back ? `<button class="btn pri" data-m="resume" data-primary>${pcIcon('play')}Resume</button>${ib('again', 'redo', 'Restart')}` : '')
     + ib('settings', 'gear', 'Settings') + (PLAY ? ib('quit', 'home', 'Main menu') : ib('home', 'home', 'Main menu', ' data-primary'));
   const tod = `<div class="seg" role="group" aria-label="Time of day">${Object.entries(TOD).map(([k, v]) => `<button class="seg-b${presetTod === k ? ' on' : ''}" data-m="tod:${k}" aria-pressed="${presetTod === k}" aria-label="${v}" title="${v}">${pcIcon(TOD_ICON[k])}</button>`).join('')}</div>`;
@@ -331,11 +332,12 @@ function mtnMap(opt = {}) {
     if (m.startsWith('skis:')) { setSkiType(m.slice(5)); if (back) flash(SKI_TYPES[skiType].name, '', 1.2); mtnMap(); return; }
     if (m.startsWith('as:')) { mtnSetAs(m.slice(3)); mtnMap(); return; }
     if (m === 'mtnride') { startMountain(mtnSpawnOf(mtnSel)); return; }
-    if (m === 'runs') { presetMenu(); return; }
+    if (m === 'runs') { presetNextHome = home; presetMenu(); return; }
     if (m === 'settings') { if (PLAY) PLAY.menu = false; showSettings(); return; }
     if (m === 'again' && PLAY) { PLAY.menu = false; if (onMtn) mtnRide(PLAY.spot); else resetComp(); return; }
     presetAction(m);
   });
+  menuBg(home);
   mtnMapWire($('modal').querySelector('.mtnmap'));
 }
 // Visningen for det flate kartet: SVG-en med viewBox (mtnVB). 3D-kartet har den samme formen (m3View i mtnmap3d.js).

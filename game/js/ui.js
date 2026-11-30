@@ -894,9 +894,13 @@ function refreshLabels() {
 
 /* ---------- Modaler ---------- */
 function showModal(html, onPrimary) {
-  const m = $('modal'); m.innerHTML = html; m.hidden = false;
+  const m = $('modal'); m.innerHTML = html; m.hidden = false; m.classList.remove('home');
   m.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => { m.hidden = true; onPrimary && onPrimary(b.dataset.m); canvas.focus({ preventScroll: true }); }));
 }
+// Menyene før du har begynt å spille (hovedmenyen, kartet og løypene): bildet av Stomp Mountain bak, i tida på dagen
+// du har valgt, i stedet for anlegget som er lastet i bakgrunnen. Så lenge det står der, tegnes ikke 3D-scenen.
+function menuBg(on) { const m = $('modal'); m.classList.toggle('home', !!on); if (on) m.style.setProperty('--menubg', `url(runs/mountain-${presetTod}.jpg)`); }
+const menuBgOn = () => { const m = $('modal'); return !m.hidden && m.classList.contains('home'); };
 // Hovedmenyen: velg mellom å kjøre ferdige løyper med en gang (Ride) og å bygge ditt eget anlegg (Tycoon)
 function showIntro(help, view = 'home') {
   const cur = G && (G.region || REGION.id), inGame = help && !PLAY;
@@ -928,6 +932,8 @@ function showIntro(help, view = 'home') {
       <div class="mode-card ride"><div class="map-tag">Ride</div><h3>Jump straight in</h3><p>Stomp Mountain with lifts, a huge park, big air and a K120. Plus downhill, slalom and freeride on real mountains.</p><div class="btnrow"><button class="btn pri" data-m="mode:ride"${inGame ? '' : ' data-primary'}>Ride now</button></div></div>
       <div class="mode-card tycoon"><div class="map-tag">Tycoon</div><h3>Build a resort</h3><p>Lifts, pistes, hotels, a terrain park and competitions. Keep the guests happy through a whole season, then ski what you built.</p><div class="btnrow"><button class="btn pri" data-m="mode:tycoon">Build a resort</button></div></div>
     </div>${credits}</div>`;
+  // help: menyen er åpnet fra et anlegg du spiller, og da står anlegget bak
+  const home = !help && !(PLAY && mode === 'ski');
   showModal(`<div class="card aurora" role="dialog" aria-modal="true" aria-label="Main menu">${hero}${body}</div>`, (m) => {
     const [act, id] = m.split(':');
     if (act === 'close') { renderPanel(); return; }
@@ -939,6 +945,7 @@ function showIntro(help, view = 'home') {
     if (act === 'guide') { renderPanel(); guideStart(true); return; }
     chooseRegion(id, act === 'load');
   });
+  menuBg(home);
 }
 // Innstillinger: sommer for dette anlegget, lyd og kamera for deg
 function showSettings() {
@@ -1248,7 +1255,7 @@ function frame(now) {
   updateAudio();
   updatePisteProps();
   syncSkins();
-  renderFrame();
+  const hid = menuBgOn(); if (!hid) renderFrame();
   if (PHOTO.snap) { PHOTO.snap = false; photoShow(canvas.toDataURL('image/jpeg', 0.92)); }
   hudT += dt; panelT += dt;
   if (hudT > 0.12) { hudT = 0; updateHUD(); }
@@ -1260,7 +1267,7 @@ function frame(now) {
     refreshToolLocks();
   }
   const jsMs = performance.now() - fT0;
-  fpsTick(now, jsMs); drsTick(now - (FPS.prevNow || now), jsMs, now / 1000); FPS.prevNow = now;
+  fpsTick(now, jsMs); if (!hid) drsTick(now - (FPS.prevNow || now), jsMs, now / 1000); FPS.prevNow = now;
   requestAnimationFrame(frame);
 }
 

@@ -392,8 +392,11 @@ function presetPicFallback(root) {
 }
 let presetY = 0;
 const SKI_SHORT = { allround: 'All-mountain', park: 'Park', race: 'Race', powder: 'Powder' }, TOD_ICON = { day: 'sun', golden: 'dusk', night: 'moon' };
+// Åpnet fra kartet før du har begynt å spille: bildet av fjellet står bak. Kartet setter presetNextHome rett før kallet,
+// og valget beholdes når menyen tegnes på nytt (keep).
+let presetHome = false, presetNextHome = false;
 function presetMenu(keep) {
-  if (!keep) presetY = 0;
+  if (!keep) { presetY = 0; presetHome = presetNextHome; presetNextHome = false; }
   const inRun = !!(PLAY && mode === 'ski' && sk.comp && sk.comp.E.preset);
   if (inRun) { PLAY.menu = true; sk.vel.set(0, 0, 0); }
   const shown = PRESETS.filter(Pr => { const r = REGIONS.find(q => q.id === Pr.region) || {}; return WORLD_ON || !r.world; }), done = shown.filter(Pr => presetBest(Pr.id) != null).length;
@@ -415,7 +418,7 @@ function presetMenu(keep) {
     if (m === 'again' && PLAY) { PLAY.menu = false; resetComp(); return; }
     presetAction(m);
   });
-  presetPicFallback($('modal'));
+  presetPicFallback($('modal')); menuBg(!inRun && presetHome);
   // Bildene for de andre tidene på døgnet lastes i bakgrunnen, så byttet går rett
   if (!presetMenu.pre) { presetMenu.pre = true; setTimeout(() => { for (const Pr of shown) for (const t of Object.keys(TOD)) if (t !== presetTod) { const im = new Image(); im.decoding = 'async'; im.src = `runs/${Pr.id}-${t}.jpg`; } }, 2500); }
   // Bytter du tid eller ski, blir du stående der du var i lista

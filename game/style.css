@@ -784,6 +784,8 @@ input[type=range]{accent-color:var(--acc);height:20px}
 
 /* ---------- Vinduer (modal) ---------- */
 #modal{background:rgba(6,9,12,.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);font-family:var(--f-ui)}
+/* Menyene før du spiller: Stomp Mountain bak (se menuBg i ui.js) */
+#modal.home{background:linear-gradient(180deg,rgba(6,10,16,.18),rgba(6,10,16,.62)),var(--menubg) center/cover no-repeat,#0B1620;backdrop-filter:none;-webkit-backdrop-filter:none}
 #modal .card{background:var(--ui-solid);color:var(--t1);border:1px solid var(--ui-line);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.55);scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
 #modal .hero{background:#0C1520;border-bottom:1px solid var(--ui-line);padding:24px 26px 20px}
 #modal .lede{color:var(--t2);font-size:14px}
