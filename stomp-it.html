@@ -789,6 +789,8 @@ input[type=range]{accent-color:var(--acc);height:20px}
 
 /* ---------- Vinduer (modal) ---------- */
 #modal{background:rgba(6,9,12,.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);font-family:var(--f-ui)}
+/* Menyene før du spiller: Stomp Mountain bak (se menuBg i ui.js) */
+#modal.home{background:linear-gradient(180deg,rgba(6,10,16,.18),rgba(6,10,16,.62)),var(--menubg) center/cover no-repeat,#0B1620;backdrop-filter:none;-webkit-backdrop-filter:none}
 #modal .card{background:var(--ui-solid);color:var(--t1);border:1px solid var(--ui-line);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.55);scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
 #modal .hero{background:#0C1520;border-bottom:1px solid var(--ui-line);padding:24px 26px 20px}
 #modal .lede{color:var(--t2);font-size:14px}
@@ -23463,8 +23465,11 @@ function presetPicFallback(root) {
 }
 let presetY = 0;
 const SKI_SHORT = { allround: 'All-mountain', park: 'Park', race: 'Race', powder: 'Powder' }, TOD_ICON = { day: 'sun', golden: 'dusk', night: 'moon' };
+// Åpnet fra kartet før du har begynt å spille: bildet av fjellet står bak. Kartet setter presetNextHome rett før kallet,
+// og valget beholdes når menyen tegnes på nytt (keep).
+let presetHome = false, presetNextHome = false;
 function presetMenu(keep) {
-  if (!keep) presetY = 0;
+  if (!keep) { presetY = 0; presetHome = presetNextHome; presetNextHome = false; }
   const inRun = !!(PLAY && mode === 'ski' && sk.comp && sk.comp.E.preset);
   if (inRun) { PLAY.menu = true; sk.vel.set(0, 0, 0); }
   const shown = PRESETS.filter(Pr => { const r = REGIONS.find(q => q.id === Pr.region) || {}; return WORLD_ON || !r.world; }), done = shown.filter(Pr => presetBest(Pr.id) != null).length;
@@ -23486,7 +23491,7 @@ function presetMenu(keep) {
     if (m === 'again' && PLAY) { PLAY.menu = false; resetComp(); return; }
     presetAction(m);
   });
-  presetPicFallback($('modal'));
+  presetPicFallback($('modal')); menuBg(!inRun && presetHome);
   // Bildene for de andre tidene på døgnet lastes i bakgrunnen, så byttet går rett
   if (!presetMenu.pre) { presetMenu.pre = true; setTimeout(() => { for (const Pr of shown) for (const t of Object.keys(TOD)) if (t !== presetTod) { const im = new Image(); im.decoding = 'async'; im.src = `runs/${Pr.id}-${t}.jpg`; } }, 2500); }
   // Bytter du tid eller ski, blir du stående der du var i lista
@@ -23780,7 +23785,8 @@ function mtnSetAs(a) { mtnAs = a; try { localStorage.setItem(AS_KEY, a); } catch
 // G i bakken bytter utstyr: kartet viser det samme neste gang (ski eller snowboard)
 function mtnAsSync() { if (mtnAs !== 'wing' && (sk.gear === 'ski' || sk.gear === 'board')) { mtnAs = sk.gear; try { localStorage.setItem(AS_KEY, mtnAs); } catch (e) { /* valgfritt */ } } }
 const MTN_SPOTS = [['mid', 'Mid Station', 'lift'], ['summit', 'Summit', 'peak'], ['park', 'Stomp Park', 'kick'], ['bigair', 'Big Air', 'jumps'], ['village', 'Village', 'home']];
-let mtnSel = null, mtnVB = null, mtnLinesC = null;
+// mtnHelp: hovedmenyen kartet ble åpnet fra var åpnet fra et anlegg du spiller (da står anlegget bak, ikke bildet)
+let mtnSel = null, mtnVB = null, mtnLinesC = null, mtnHelp;
 try { const v = JSON.parse(localStorage.getItem('stomp-mtn-sel') || 'null'); if (v && isFinite(v.x) && isFinite(v.z)) mtnSel = v; } catch (e) { /* valgfritt */ }
 function mtnLines() {
   if (!mtnLinesC) mtnLinesC = Object.entries(MTN.pistes).map(([k, [name, c, w, a]]) => {
@@ -23853,7 +23859,7 @@ function mtnSVG() {
   return s;
 }
 function mtnMap(opt = {}) {
-  if (opt.help !== undefined) mtnMap.help = opt.help;
+  if (opt.help !== undefined) mtnMap.help = mtnHelp = opt.help;
   const onMtn = !!(PLAY && PLAY.id === 'mountain' && mode === 'ski'), inRun = !!(PLAY && mode === 'ski' && sk.comp && sk.comp.E.preset);
   // Mens kartet er oppe står alt stille. På fjellet kjører du videre i samme fart etterpå.
   if (onMtn) PLAY.menu = true;
@@ -23862,7 +23868,7 @@ function mtnMap(opt = {}) {
   const M = MTN_MAP;
   if (!mtnVB) mtnVB = { x: M.x0, y: M.z0, w: M.w, h: M.h };
   const ib = (m, icon, label, extra = '') => `<button class="btn ib" data-m="${m}" aria-label="${label}" title="${label}"${extra}>${pcIcon(icon)}</button>`;
-  const back = onMtn || inRun;
+  const back = onMtn || inRun, home = !back && mtnHelp !== true;
   const btns = (back ? `<button class="btn pri" data-m="resume" data-primary>${pcIcon('play')}Resume</button>${ib('again', 'redo', 'Restart')}` : '')
     + ib('settings', 'gear', 'Settings') + (PLAY ? ib('quit', 'home', 'Main menu') : ib('home', 'home', 'Main menu', ' data-primary'));
   const tod = `<div class="seg" role="group" aria-label="Time of day">${Object.entries(TOD).map(([k, v]) => `<button class="seg-b${presetTod === k ? ' on' : ''}" data-m="tod:${k}" aria-pressed="${presetTod === k}" aria-label="${v}" title="${v}">${pcIcon(TOD_ICON[k])}</button>`).join('')}</div>`;
@@ -23908,11 +23914,12 @@ function mtnMap(opt = {}) {
     if (m.startsWith('skis:')) { setSkiType(m.slice(5)); if (back) flash(SKI_TYPES[skiType].name, '', 1.2); mtnMap(); return; }
     if (m.startsWith('as:')) { mtnSetAs(m.slice(3)); mtnMap(); return; }
     if (m === 'mtnride') { startMountain(mtnSpawnOf(mtnSel)); return; }
-    if (m === 'runs') { presetMenu(); return; }
+    if (m === 'runs') { presetNextHome = home; presetMenu(); return; }
     if (m === 'settings') { if (PLAY) PLAY.menu = false; showSettings(); return; }
     if (m === 'again' && PLAY) { PLAY.menu = false; if (onMtn) mtnRide(PLAY.spot); else resetComp(); return; }
     presetAction(m);
   });
+  menuBg(home);
   mtnMapWire($('modal').querySelector('.mtnmap'));
 }
 // Visningen for det flate kartet: SVG-en med viewBox (mtnVB). 3D-kartet har den samme formen (m3View i mtnmap3d.js).
@@ -26461,9 +26468,13 @@ function refreshLabels() {
 
 /* ---------- Modaler ---------- */
 function showModal(html, onPrimary) {
-  const m = $('modal'); m.innerHTML = html; m.hidden = false;
+  const m = $('modal'); m.innerHTML = html; m.hidden = false; m.classList.remove('home');
   m.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => { m.hidden = true; onPrimary && onPrimary(b.dataset.m); canvas.focus({ preventScroll: true }); }));
 }
+// Menyene før du har begynt å spille (hovedmenyen, kartet og løypene): bildet av Stomp Mountain bak, i tida på dagen
+// du har valgt, i stedet for anlegget som er lastet i bakgrunnen. Så lenge det står der, tegnes ikke 3D-scenen.
+function menuBg(on) { const m = $('modal'); m.classList.toggle('home', !!on); if (on) m.style.setProperty('--menubg', `url(runs/mountain-${presetTod}.jpg)`); }
+const menuBgOn = () => { const m = $('modal'); return !m.hidden && m.classList.contains('home'); };
 // Hovedmenyen: velg mellom å kjøre ferdige løyper med en gang (Ride) og å bygge ditt eget anlegg (Tycoon)
 function showIntro(help, view = 'home') {
   const cur = G && (G.region || REGION.id), inGame = help && !PLAY;
@@ -26495,6 +26506,8 @@ function showIntro(help, view = 'home') {
       <div class="mode-card ride"><div class="map-tag">Ride</div><h3>Jump straight in</h3><p>Stomp Mountain with lifts, a huge park, big air and a K120. Plus downhill, slalom and freeride on real mountains.</p><div class="btnrow"><button class="btn pri" data-m="mode:ride"${inGame ? '' : ' data-primary'}>Ride now</button></div></div>
       <div class="mode-card tycoon"><div class="map-tag">Tycoon</div><h3>Build a resort</h3><p>Lifts, pistes, hotels, a terrain park and competitions. Keep the guests happy through a whole season, then ski what you built.</p><div class="btnrow"><button class="btn pri" data-m="mode:tycoon">Build a resort</button></div></div>
     </div>${credits}</div>`;
+  // help: menyen er åpnet fra et anlegg du spiller, og da står anlegget bak
+  const home = !help && !(PLAY && mode === 'ski');
   showModal(`<div class="card aurora" role="dialog" aria-modal="true" aria-label="Main menu">${hero}${body}</div>`, (m) => {
     const [act, id] = m.split(':');
     if (act === 'close') { renderPanel(); return; }
@@ -26506,6 +26519,7 @@ function showIntro(help, view = 'home') {
     if (act === 'guide') { renderPanel(); guideStart(true); return; }
     chooseRegion(id, act === 'load');
   });
+  menuBg(home);
 }
 // Innstillinger: sommer for dette anlegget, lyd og kamera for deg
 function showSettings() {
@@ -26815,7 +26829,7 @@ function frame(now) {
   updateAudio();
   updatePisteProps();
   syncSkins();
-  renderFrame();
+  const hid = menuBgOn(); if (!hid) renderFrame();
   if (PHOTO.snap) { PHOTO.snap = false; photoShow(canvas.toDataURL('image/jpeg', 0.92)); }
   hudT += dt; panelT += dt;
   if (hudT > 0.12) { hudT = 0; updateHUD(); }
@@ -26827,7 +26841,7 @@ function frame(now) {
     refreshToolLocks();
   }
   const jsMs = performance.now() - fT0;
-  fpsTick(now, jsMs); drsTick(now - (FPS.prevNow || now), jsMs, now / 1000); FPS.prevNow = now;
+  fpsTick(now, jsMs); if (!hid) drsTick(now - (FPS.prevNow || now), jsMs, now / 1000); FPS.prevNow = now;
   requestAnimationFrame(frame);
 }
 
