@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>Stomp It</title>
 <meta name="description" content="Ski real mountains from around the world, or build your own ski resort on real terrain.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,700;1,800&family=Barlow:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap">
@@ -821,6 +822,8 @@ input[type=range]{accent-color:var(--acc);height:20px}
 
 /* ---------- FPS-måleren over verktøylinja ---------- */
 #fps{bottom:calc(84px + var(--sab))}
+/* På ski står måleren til høyre under minikartet, så den ikke dekker tastehjelpen */
+#app:has(#skihud:not([hidden])) #fps{left:auto;right:max(14px,calc(var(--sar) + 14px));bottom:auto;top:calc(392px + var(--sat))}
 
 /* ---------- Mellomstore skjermer ---------- */
 @media (max-width:1280px){#topbar .brand .bt small{display:none} #topbar .chip.av.opt{display:none}}
@@ -1389,6 +1392,13 @@ body.streetcam #labels{opacity:0;pointer-events:none;transition:opacity .3s}
 #modal .mm-zoom button{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:8px;cursor:pointer;background:rgba(14,20,27,.82);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
 #modal .mm-zoom button:hover{background:#1C2833}
 #modal .mm-zoom .pc-ic{width:16px;height:16px}
+/* 3D-kartet: terrenget i et eget lerret under merkene, med himmel bak */
+#modal .mm-map.is3d{background:linear-gradient(180deg,#46698C 0%,#8FAFCB 46%,#C9D8E4 100%)}
+#modal .mm-map.is3d .mm-svg{display:none}
+#modal .mm-map .mm-3d{position:absolute;inset:0;width:100%;height:100%;display:block}
+#modal .mm-map:not(.is3d) .mm-3d{display:none}
+#modal .mm-zoom .mm-3db{font:700 12.5px/1 var(--f-display);letter-spacing:.06em}
+#modal .mm-zoom .mm-3db[aria-pressed="true"]{background:var(--run);box-shadow:none}
 #modal .mm-side{flex:none;width:330px;height:calc(var(--mmw) * 1.25);display:flex;flex-direction:column;gap:14px;min-height:0}
 #modal .mm-info{padding:16px 16px 14px;border-radius:12px;background:linear-gradient(180deg,#1A222C,#131920);border:1px solid rgba(255,255,255,.07)}
 #modal .mm-eyebrow{font:700 11.5px/1 var(--f-display);letter-spacing:.18em;text-transform:uppercase;color:var(--run-2)}
@@ -1593,7 +1603,7 @@ body.streetcam #labels{opacity:0;pointer-events:none;transition:opacity .3s}
     <div class="hx prog"><svg id="sk-prof" viewBox="0 0 200 64" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="profg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5BE3A0" stop-opacity=".55"/><stop offset="1" stop-color="#5BE3A0" stop-opacity="0"/></linearGradient></defs><path id="sk-profa" fill="url(#profg)"/><path id="sk-profl" fill="none" stroke="#fff" stroke-width="1.6" vector-effect="non-scaling-stroke"/><circle id="sk-profdot" r="4" fill="#A8237E" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg><b id="sk-progv">0 m</b><small id="sk-progl"></small></div>
     <div class="help" id="sk-help"><button class="helpx" id="sk-helpx" title="Hide the keys (H)">Hide <span class="kbd">H</span></button>
       <span id="sk-help1" hidden><b>Player 1</b><br><span class="kbd">A</span> <span class="kbd">D</span> turn · <span class="kbd">W</span> tuck · <span class="kbd">S</span> brake<br><span class="kbd">Q</span> pole · <span class="kbd">left Shift</span> skid and grab<br><span class="kbd">Space</span> jump · <span class="kbd">E</span> lift<br>In the air: <span class="kbd">S</span>/<span class="kbd">W</span> flip · <span class="kbd">A</span>/<span class="kbd">D</span> spin · both: cork<br><span class="kbd">R</span> restart for both · <span class="kbd">Esc</span> back</span>
-      <span id="sk-help0"><span class="hrow"><b>Ride</b><span class="kbd">A</span><span class="kbd">D</span> turn <span class="kbd">W</span> tuck <span class="kbd">S</span> brake <span class="kbd">Space</span> jump</span><span class="hrow" id="sk-help-cl"><b>Air</b><span class="kbd">A</span><span class="kbd">D</span> spin <span class="kbd">W</span><span class="kbd">S</span> flip <span class="kbd">Q</span><span class="kbd">E</span> grab <span class="kbd">Shift</span><span class="kbd">W</span> nose</span><span class="hrow"><b>More</b><span class="kbd">R</span> restart <span class="kbd">E</span> lift <span class="kbd">C</span> camera <span class="kbd">G</span> gear <span class="kbd">H</span> hide <span class="kbd">Esc</span> menu</span><span id="sk-help-th" hidden></span></span>
+      <span id="sk-help0"><span class="hrow"><b>Ride</b><span class="kbd">A</span><span class="kbd">D</span> turn <span class="kbd">W</span> tuck <span class="kbd">S</span> brake <span class="kbd">Space</span> jump</span><span class="hrow" id="sk-help-gear" hidden></span><span class="hrow" id="sk-help-cl"><b>Air</b><span class="kbd">A</span><span class="kbd">D</span> spin <span class="kbd">W</span><span class="kbd">S</span> flip <span class="kbd">Q</span><span class="kbd">E</span> grab <span class="kbd">Shift</span><span class="kbd">W</span> nose</span><span class="hrow"><b>More</b><span class="kbd">R</span> restart <span class="kbd">E</span> lift <span class="kbd">C</span> camera <span class="kbd">G</span> gear <span class="kbd">H</span> hide <span class="kbd">Esc</span> menu</span><span id="sk-help-th" hidden></span></span>
 
     </div>
     <div class="p2" id="sk2" hidden>
@@ -7400,7 +7410,7 @@ function enterSki(x, z, psi, label) {
   for (const id of ['tools', 'panel', 'topbar', 'labels', 'goalcard']) document.getElementById(id).hidden = true; if (typeof applyHide === 'function') applyHide(false); if (typeof viewMenu === 'function') viewMenu(false);
   document.getElementById('skihud').hidden = false;
   document.getElementById('touchski').hidden = !matchMedia('(pointer: coarse)').matches;
-  flash(label || 'Ready, set, go!', 'A/D to turn');
+  flash(label || 'Ready, set, go!');
   mmShow(true); MM.last = 0; applyHelp(); p2Enter(); rpReset();
   // Første gang med tohåndsstyring: si fra om at triksene har flyttet til piltastene
   if (twoHand()) { try { if (!localStorage.getItem('stomp-controls-seen')) { localStorage.setItem('stomp-controls-seen', '1'); toast('New: tricks are on the arrow keys. Hold ↓ ↑ ← → as you take off, and grab with W/S/A/D in the air. Change it under Settings.', 'good'); } } catch (e) { /* valgfritt */ } }
@@ -7462,7 +7472,6 @@ function startRide(L) {
   sk.ride = { L, t: 0, dur: ground ? clamp(L.len / T.speed / 6, 8, 20) : clamp(L.plen / T.speed / 5, 14, 34), seat: S ? (L.type === 'gondola' ? 0 : Math.floor(S.length / 2)) : -1, m: null, mates: [] };
   if (S) sk.ride.mates = S.map((q, i) => i !== sk.ride.seat && Math.random() < (L.type === 'gondola' ? 0.5 : 0.6) ? Math.floor(Math.random() * 10) : -1);
   sk.vel.set(0, 0, 0); sfx('liftOn');
-  flash('On ' + L.name, 'Hold Space to speed up · E skips · C changes camera', 2.6);
 }
 const _rdq = new THREE.Quaternion(), _rde = new THREE.Euler(0, 0, 0, 'YXZ'), _rdv = new THREE.Vector3(), _rds1 = new THREE.Vector3(1, 1, 1);
 function ridePose(dt) {
@@ -11229,7 +11238,7 @@ const TECH_WORD = { carve: 'Carving', skid: 'Skid', hockey: 'Hockey stop', ploug
 const JUMP_WORD = { gate: 'At the gate', inrun: 'Inrun', flight: 'Flight' };
 function phaseText() {
   const now = U.uTime.value, L = sk.landTag, C = sk.comp;
-  if (sk.ride) return ['On ' + sk.ride.L.name, Math.round((1 - Math.min(sk.ride.t, 1)) * sk.ride.dur) + ' s to the top · Space speeds up · E skips'];
+  if (sk.ride) return ['On ' + sk.ride.L.name, ''];
   if (sk.crash > 0) return [L && L.until > now ? L.txt : 'Crash!', 'bad'];
   if (C && C.count > 0) return [Math.ceil(C.count) <= 3 ? String(Math.ceil(C.count)) : 'Ready', ''];
   if (sk.wing) return ['Wingsuit', ''];
@@ -11256,6 +11265,7 @@ const fmtClockRun = s => { const m = Math.floor(s / 60), r = Math.floor(s % 60);
 // Hvor langt ned du har kommet: langs løypa i et renn eller i løypa du står i, ellers mot målhøyden
 function progInfo() {
   const C = sk.comp, y = sk.pos.y, P = C ? (C.P || C.X) : sk.piste;
+  if (sk.ride) return { f: null, lab: `${Math.max(0, Math.round((1 - Math.min(sk.ride.t, 1)) * sk.ride.dur))} s to the top` };
   if (P && P.samples && P.len2) {
     let bd = 1e18, bs = 0, bk = 0;
     P.samples.forEach((s, k) => { const d = (s.x - sk.pos.x) ** 2 + (s.z - sk.pos.z) ** 2; if (d < bd) { bd = d; bs = s.d; bk = k; } });
@@ -11333,7 +11343,8 @@ function skiHUD(clock) {
   setTxt('sk-pts', NF.format(Math.round(shown)));
   flowHUD();
   // I tråkkemaskinen er det ingen poeng å vise
-  const pe2 = $('sk-pts').parentElement, hp = sk.gear === 'groomer'; if (pe2.hidden !== hp) pe2.hidden = hp;
+  const pe2 = $('sk-pts').parentElement, hp = sk.gear === 'groomer' || (!(C && C.kind === 'park') && shown < 1 && !cbm); if (pe2.hidden !== hp) pe2.hidden = hp;
+  const se = $('sk-spd').closest('.spd'), hs = !!sk.ride; if (se.hidden !== hs) se.hidden = hs;
   setTxt('sk-combo', cbm ? `Combo ×${NF1.format(cbm)}` : '');
   setTxt('sk-spd', String(kmh));
   const lit = Math.round(Math.min(1, kmh / 120) * TACH_N);
@@ -11549,6 +11560,7 @@ function setGear(g) {
   sk.gear = g;
   try { localStorage.setItem(GEAR_KEY, g); } catch (e) { /* valgfritt */ }
   applyGearVisual();
+  if (typeof applyHelp === 'function') applyHelp();
 }
 // Langrennsski brukes bare i langrennsløypa: de byttes tilbake når du går ut, og i alpinbakken
 function xcGearOn() { if (sk.gear !== 'xc') { sk.autoXC = sk.gear; setGear('xc'); } }
@@ -11558,7 +11570,7 @@ function cycleGear() {
   // På Stomp Mountain er det ingen langrennsløyper, så langrennsskiene er ikke med i rekken der
   const order = Object.keys(GEAR).filter(k => gearOK(k) && !GEAR[k].hidden && !(k === 'xc' && PLAY && PLAY.id === 'mountain'));
   const g = order[(order.indexOf(sk.gear) + 1) % order.length];
-  setGear(g); sfx('gear'); gearStrip(order); if (typeof mtnAsSync === 'function' && PLAY && PLAY.id === 'mountain') mtnAsSync(); flash(GEAR[g].name, { board: 'No poles: Q pushes with your back foot', sled: 'Steer with A/D, brake with S', bike: 'Q pedals, S brakes, space jumps', xc: 'W skates, Q poles, E shoots at the range', scooter: 'W throttles, S brakes, A/D steers', dogs: 'W: Mush! S brakes, A/D steers' }[g] || '', 1.4);
+  setGear(g); sfx('gear'); gearStrip(order); if (typeof mtnAsSync === 'function' && PLAY && PLAY.id === 'mountain') mtnAsSync(); flash(GEAR[g].name, '', 1.4);
 }
 // Stripen som viser alt utstyret når du trykker G, med det du har nå uthevet. Forsvinner etter to sekunder.
 let gearStripT = 0;
@@ -11689,7 +11701,19 @@ function applyHelp() {
   // Tastehjelpen følger styringen: tohånd (piltastene trikser) eller klassisk
   const th = typeof twoHand === 'function' && twoHand();
   for (const k of ['', '2', '3']) { const a = document.getElementById('sk-help-th' + k), c = document.getElementById('sk-help-cl' + k); if (a) a.hidden = !th; if (c) c.hidden = th; }
+  // Utstyr som styres annerledes enn skiene, får en egen rad
+  const ge = document.getElementById('sk-help-gear'), gk = GEAR_KEYS[sk.gear];
+  if (ge) { ge.hidden = !gk; if (gk && ge.dataset.g !== sk.gear) { ge.dataset.g = sk.gear; ge.innerHTML = `<b>${esc(GEAR[sk.gear].name)}</b>${gk}`; } }
 }
+const _gk = k => k.split(' ').map(c => `<span class="kbd">${c}</span>`).join('');
+const GEAR_KEYS = {
+  board: `${_gk('Q')} push`,
+  sled: `${_gk('A D')} steer ${_gk('S')} brake`,
+  bike: `${_gk('Q')} pedal ${_gk('S')} brake ${_gk('Space')} jump`,
+  xc: `${_gk('W')} skate ${_gk('Q')} pole ${_gk('E')} shoot`,
+  scooter: `${_gk('W')} throttle ${_gk('S')} brake ${_gk('A D')} steer`,
+  dogs: `${_gk('W')} mush ${_gk('S')} brake ${_gk('A D')} steer`,
+};
 
 /* ================= Snøscooter, hundespann og topprestaurant ================= */
 // Kjøretøy: W gir gass, S bremser, A/D styrer. Motoren tar deg opp bratte lier, hundene orker litt mindre.
@@ -23854,7 +23878,7 @@ function mtnMap(opt = {}) {
   const alts = pts => [0.45, 0.32, 0.58, 0.22, 0.7, 0.14, 0.8].map(f => pts[Math.floor(pts.length * f)]).map(q => q[0] + ',' + q[1]).join(';');
   const labs = mtnLines().filter(l => l.len > 500).map(l => { const q = l.pts[Math.floor(l.pts.length * 0.45)]; return `<div class="mm-lab" data-k="${l.k}" data-x="${q[0]}" data-z="${q[1]}" data-alt="${alts(l.pts)}" data-len="${Math.round(l.len)}"><i class="mm-dot" style="background:${MTN_COL[l.c]}"></i>${esc(l.name)}</div>`; }).join('')
     + (MTN.glades || []).map(([name, w, a]) => { const pp = []; for (let i = 0; i < a.length; i += 2) pp.push([a[i], a[i + 1]]); const q = pp[Math.floor(pp.length * 0.45)]; return `<div class="mm-lab" data-x="${q[0]}" data-z="${q[1]}" data-alt="${alts(pp)}" data-len="1000"><i class="mm-gl"></i>${esc(name)}</div>`; }).join('');
-  const you = onMtn ? `<div class="mm-you" data-x="${sk.pos.x.toFixed(0)}" data-z="${sk.pos.z.toFixed(0)}" style="--rot:${(-sk.psi * 180 / Math.PI + 180).toFixed(0)}deg"><i></i></div>` : '';
+  const you = onMtn ? `<div class="mm-you" data-x="${sk.pos.x.toFixed(0)}" data-z="${sk.pos.z.toFixed(0)}" data-psi="${sk.psi.toFixed(3)}" style="--rot:${(-sk.psi * 180 / Math.PI + 180).toFixed(0)}deg"><i></i></div>` : '';
   const legend = ['g', 'b', 'r', 'k', 'p'].map(c => `<span><i class="mm-dot" style="background:${MTN_COL[c]}"></i>${MTN_DIF[c]}</span>`).join('') + '<span><i class="mm-gl"></i>Glades</span><span><i class="mm-ll"></i>Lift</span>';
   const ord = { g: 0, b: 1, r: 2, k: 3, p: 4 }, runs = [...mtnLines()].sort((a, b) => ord[a.c] - ord[b.c] || a.name.localeCompare(b.name));
   const rows = runs.map(l => `<button type="button" class="mm-row" data-run="${l.k}"><i class="mm-dot" style="background:${MTN_COL[l.c]}"></i><span>${esc(l.name)}</span><small>${mtnKm(l.len)}</small></button>`).join('');
@@ -23867,7 +23891,7 @@ function mtnMap(opt = {}) {
         <div class="mm-ov">${labs}${peaks}${pins}${you}<div class="mm-pick" data-x="0" data-z="0"><i></i></div></div>
         <div class="mm-tip" hidden></div>
         <div class="mm-legend">${legend}</div>
-        <div class="mm-zoom"><button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in">${pcIcon('plus')}</button><button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out">${pcIcon('minus')}</button><button type="button" data-zoom="fit" aria-label="Whole mountain" title="Whole mountain">${pcIcon('fit')}</button></div>
+        <div class="mm-zoom"><button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in">${pcIcon('plus')}</button><button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out">${pcIcon('minus')}</button><button type="button" data-zoom="fit" aria-label="Whole mountain" title="Whole mountain">${pcIcon('fit')}</button><button type="button" class="mm-3db" data-zoom="3d" aria-label="3D map" title="3D map">3D</button></div>
       </div>
       <aside class="mm-side">
         <div class="mm-info"></div>
@@ -23891,34 +23915,69 @@ function mtnMap(opt = {}) {
   });
   mtnMapWire($('modal').querySelector('.mtnmap'));
 }
-// Alt som skjer på kartet: velge, peke, zoome og dra
-function mtnMapWire(root) {
-  const map = root.querySelector('.mm-map'), svg = root.querySelector('.mm-svg'), tip = root.querySelector('.mm-tip'), info = root.querySelector('.mm-info'), M = MTN_MAP;
-  const img = svg.querySelector('image'); img.addEventListener('error', () => img.remove(), { once: true });
-  const toWorld = (cx, cy) => { const m = svg.getScreenCTM(); if (!m) return { x: 0, z: 0 }; const p = svg.createSVGPoint(); p.x = cx; p.y = cy; const q = p.matrixTransform(m.inverse()); return { x: q.x, z: q.y }; };
+// Visningen for det flate kartet: SVG-en med viewBox (mtnVB). 3D-kartet har den samme formen (m3View i mtnmap3d.js).
+function mtnFlatView(map, svg) {
+  const M = MTN_MAP;
+  const toW = (cx, cy) => { const m = svg.getScreenCTM(); if (!m) return null; const p = svg.createSVGPoint(); p.x = cx; p.y = cy; const q = p.matrixTransform(m.inverse()); return { x: q.x, z: q.y }; };
   const mpp = () => mtnVB.w / Math.max(1, svg.getBoundingClientRect().width);
+  const clampVB = () => { mtnVB.x = clamp(mtnVB.x, M.x0, M.x0 + M.w - mtnVB.w); mtnVB.y = clamp(mtnVB.y, M.z0, M.z0 + M.h - mtnVB.h); };
+  return {
+    is3d: false,
+    scale: () => mtnVB.w,
+    zoomed: () => mtnVB.w < M.w * 0.42,
+    mpp,
+    toWorld(cx, cy) { const q = toW(cx, cy); return q && { ...q, mpp: mpp() }; },
+    begin: () => ({ ...mtnVB }),
+    pan(s, dx, dy) { const k = mpp(); mtnVB.x = s.x - dx * k; mtnVB.y = s.y - dy * k; clampVB(); },
+    orbit() { /* bare i 3D */ },
+    // Zoom rundt et punkt på skjermen
+    zoomAt(f, cx, cy) {
+      if (cx == null) { const r = svg.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+      const w0 = mtnVB.w, w = clamp(w0 / f, M.w / 7, M.w), h = w * M.h / M.w, a = toW(cx, cy); if (!a) return;
+      mtnVB.x = a.x - (a.x - mtnVB.x) * w / w0; mtnVB.y = a.z - (a.z - mtnVB.y) * w / w0; mtnVB.w = w; mtnVB.h = h; clampVB();
+    },
+    fit() { mtnVB = { x: M.x0, y: M.z0, w: M.w, h: M.h }; },
+    select() { /* løypa merkes med klassen sel i SVG-en */ },
+    frame(r) {
+      svg.setAttribute('viewBox', `${mtnVB.x} ${mtnVB.y} ${mtnVB.w} ${mtnVB.h}`);
+      const m = svg.getScreenCTM(); if (!m) return null;
+      /** @type {(x: number, z: number) => [number, number, boolean]} */
+      const P = (x, z) => [m.a * x + m.c * z + m.e - r.left, m.b * x + m.d * z + m.f - r.top, false];
+      return P;
+    },
+  };
+}
+// Alt som skjer på kartet: velge, peke, zoome, dra (og snu i 3D med høyre museknapp eller Shift)
+function mtnMapWire(root) {
+  const map = root.querySelector('.mm-map'), svg = root.querySelector('.mm-svg'), tip = root.querySelector('.mm-tip'), info = root.querySelector('.mm-info');
+  const img = svg.querySelector('image'); img.addEventListener('error', () => img.remove(), { once: true });
+  const view = (m3Want() && m3View(map)) || mtnFlatView(map, svg);
+  map.classList.toggle('is3d', view.is3d);
+  const t3 = root.querySelector('[data-zoom="3d"]'); if (t3) { t3.setAttribute('aria-pressed', String(view.is3d)); t3.hidden = M3.fail || gfxLevel === 'low'; }
+  const toWorld = (cx, cy) => view.toWorld(cx, cy);
   function place() {
-    svg.setAttribute('viewBox', `${mtnVB.x} ${mtnVB.y} ${mtnVB.w} ${mtnVB.h}`);
-    const m = svg.getScreenCTM(), r = map.getBoundingClientRect(); if (!m) return;
-    root.classList.toggle('zoomed', mtnVB.w < M.w * 0.42);
+    const r = map.getBoundingClientRect(), P = view.frame(r); if (!P) return;
+    root.classList.toggle('zoomed', view.zoomed());
     for (const el of root.querySelectorAll('.mm-ov [data-x]')) {
-      const x = +el.dataset.x, z = +el.dataset.z, px = m.a * x + m.c * z + m.e - r.left, py = m.b * x + m.d * z + m.f - r.top;
+      const x = +el.dataset.x, z = +el.dataset.z, [px, py, back] = P(x, z);
       el.style.left = px.toFixed(1) + 'px'; el.style.top = py.toFixed(1) + 'px';
-      el.classList.toggle('off', px < -30 || py < -30 || px > r.width + 30 || py > r.height + 30);
+      el.classList.toggle('off', back || px < -30 || py < -30 || px > r.width + 30 || py > r.height + 30);
+      // Pilen for der du står peker dit du kjører, også når 3D-kameraet er snudd
+      if (view.is3d && el.dataset.psi) { const s = +el.dataset.psi, [qx, qy] = P(x + Math.sin(s) * 60, z + Math.cos(s) * 60); el.style.setProperty('--rot', (Math.atan2(qx - px, py - qy) * 180 / Math.PI).toFixed(0) + 'deg'); }
     }
-    if (root.classList.contains('zoomed')) placeLabels(m, r);
+    if (root.classList.contains('zoomed')) placeLabels(P, r);
   }
   // Løypenavnene uten overlapp: topper, nåler og «du er her» først, så navnene etter lengde, hvert på første ledige sted langs løypa
-  function placeLabels(m, r) {
+  function placeLabels(P, r) {
     const boxes = [], hit = b => boxes.some(o => b.l < o.r + 4 && b.r > o.l - 4 && b.t < o.b + 3 && b.b > o.t - 3);
     for (const el of root.querySelectorAll('.mm-ov [data-x]:not(.mm-lab):not(.off)')) { if (el.offsetParent === null) continue; const q = el.getBoundingClientRect(); if (q.width) boxes.push({ l: q.left - r.left, t: q.top - r.top, r: q.right - r.left, b: q.bottom - r.top }); }
     const labs = [...root.querySelectorAll('.mm-ov .mm-lab')].sort((a, b) => b.dataset.len - a.dataset.len);
     for (const el of labs) {
       if (!el._wh) el._wh = [el.offsetWidth, el.offsetHeight]; const [w, h] = el._wh; let ok = false;
       for (const c of el.dataset.alt.split(';')) {
-        const [x, z] = c.split(',').map(Number), px = m.a * x + m.c * z + m.e - r.left, py = m.b * x + m.d * z + m.f - r.top;
+        const [x, z] = c.split(',').map(Number), [px, py, back] = P(x, z);
         const bx = { l: px + 10, t: py - h / 2, r: px + 10 + w, b: py + h / 2 };
-        if (bx.l < 4 || bx.t < 4 || bx.r > r.width - 4 || bx.b > r.height - 4 || hit(bx)) continue;
+        if (back || bx.l < 4 || bx.t < 4 || bx.r > r.width - 4 || bx.b > r.height - 4 || hit(bx)) continue;
         el.style.left = px.toFixed(1) + 'px'; el.style.top = py.toFixed(1) + 'px'; boxes.push(bx); ok = true; break;
       }
       el.classList.toggle('off', !ok);
@@ -23930,43 +23989,40 @@ function mtnMapWire(root) {
     for (const g of root.querySelectorAll('.mm-run')) g.classList.toggle('sel', sel.kind === 'run' && g.dataset.k === sel.k);
     for (const b of root.querySelectorAll('[data-spot]')) b.classList.toggle('on', sel.kind === 'spot' && b.dataset.spot === sel.k);
     for (const b of root.querySelectorAll('[data-run]')) b.classList.toggle('on', sel.kind === 'run' && b.dataset.run === sel.k);
+    view.select(sel.kind === 'run' ? sel : null);
     place();
   }
   function choose(sel) { mtnSetSel(sel); show(sel); }
-  // Zoom rundt et punkt på skjermen
-  function zoomAt(f, cx, cy) {
-    const w0 = mtnVB.w, w = clamp(w0 / f, M.w / 7, M.w), h = w * M.h / M.w, a = toWorld(cx, cy);
-    mtnVB.x = a.x - (a.x - mtnVB.x) * w / w0; mtnVB.y = a.z - (a.z - mtnVB.y) * w / w0; mtnVB.w = w; mtnVB.h = h; clampVB(); place();
-  }
-  function clampVB() { mtnVB.x = clamp(mtnVB.x, M.x0, M.x0 + M.w - mtnVB.w); mtnVB.y = clamp(mtnVB.y, M.z0, M.z0 + M.h - mtnVB.h); }
-  map.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0016)), e.clientX, e.clientY); }, { passive: false });
+  map.addEventListener('wheel', e => { e.preventDefault(); view.zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0016)), e.clientX, e.clientY); place(); }, { passive: false });
+  map.addEventListener('contextmenu', e => { if (view.is3d) e.preventDefault(); });
   const ptrs = new Map(); let drag = null;
   map.addEventListener('pointerdown', e => {
     if (e.target.closest('.mm-pin, .mm-zoom, .mm-legend')) return;
     try { map.setPointerCapture(e.pointerId); } catch (er) { /* ikke alle */ }
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const vb = { ...mtnVB };
-    if (ptrs.size === 2) { const [p1, p2] = [...ptrs.values()]; drag = { pinch: true, d0: Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1, w0: vb.w, moved: true }; }
-    else drag = { sx: e.clientX, sy: e.clientY, vb, moved: false };
+    if (ptrs.size === 2) { const [p1, p2] = [...ptrs.values()]; drag = { pinch: true, d0: Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1, s0: view.scale(), moved: true }; }
+    else drag = { sx: e.clientX, sy: e.clientY, s: view.begin(), orbit: view.is3d && (e.button === 2 || e.shiftKey), moved: false };
     tip.hidden = true;
   });
   map.addEventListener('pointermove', e => {
     if (ptrs.has(e.pointerId)) {
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (drag && drag.pinch && ptrs.size === 2) {
-        const [p1, p2] = [...ptrs.values()], d = Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1, f = d / drag.d0 * drag.w0 / mtnVB.w;
-        zoomAt(f, (p1.x + p2.x) / 2, (p1.y + p2.y) / 2); return;
+        const [p1, p2] = [...ptrs.values()], d = Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1, f = d / drag.d0 * drag.s0 / view.scale();
+        view.zoomAt(f, (p1.x + p2.x) / 2, (p1.y + p2.y) / 2); place(); return;
       }
       if (drag && !drag.pinch) {
         const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
         if (!drag.moved && Math.hypot(dx, dy) > 5) { drag.moved = true; map.classList.add('drag'); }
-        if (drag.moved) { const k = mpp(); mtnVB.x = drag.vb.x - dx * k; mtnVB.y = drag.vb.y - dy * k; clampVB(); place(); }
+        if (drag.moved) { if (drag.orbit) view.orbit(drag.s, dx, dy); else view.pan(drag.s, dx, dy); place(); }
       }
       return;
     }
     // Pek: navnet på løypa eller heisen du peker på
-    const q = toWorld(e.clientX, e.clientY), k = mpp(), n = mtnNearest(q.x, q.z, mtnLines());
+    const q = toWorld(e.clientX, e.clientY);
     for (const g of root.querySelectorAll('.mm-run.hi, .mm-lab.hov')) g.classList.remove('hi', 'hov');
+    if (!q) { tip.hidden = true; return; }
+    const k = q.mpp, n = mtnNearest(q.x, q.z, mtnLines());
     if (n && n.d < n.L.w / 2 + Math.max(12, 9 * k)) {
       // Navnet står allerede i skiltet ved musa, så løypas eget navn på kartet skjules så lenge
       const g = root.querySelector(`.mm-run[data-k="${n.L.k}"]`); if (g) g.classList.add('hi');
@@ -23981,7 +24037,7 @@ function mtnMapWire(root) {
   const up = e => {
     if (!ptrs.has(e.pointerId)) return;
     ptrs.delete(e.pointerId);
-    if (drag && !drag.moved && !drag.pinch && e.type === 'pointerup') { const q = toWorld(e.clientX, e.clientY); choose(mtnPick(q.x, q.z, mpp())); }
+    if (drag && !drag.moved && !drag.pinch && !drag.orbit && e.type === 'pointerup') { const q = toWorld(e.clientX, e.clientY); if (q) choose(mtnPick(q.x, q.z, q.mpp)); }
     if (!ptrs.size) { drag = null; map.classList.remove('drag'); }
   };
   map.addEventListener('pointerup', up); map.addEventListener('pointercancel', up);
@@ -24003,8 +24059,10 @@ function mtnMapWire(root) {
     b.addEventListener('pointerleave', () => g && g.classList.remove('hi'));
   }
   for (const b of root.querySelectorAll('[data-zoom]')) b.addEventListener('click', () => {
-    const r = svg.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    if (b.dataset.zoom === 'fit') { mtnVB = { x: M.x0, y: M.z0, w: M.w, h: M.h }; place(); } else zoomAt(b.dataset.zoom === 'in' ? 1.6 : 1 / 1.6, cx, cy);
+    const z = b.dataset.zoom;
+    if (z === '3d') { m3Set(!view.is3d); mtnMap(); return; }
+    if (z === 'fit') view.fit(); else view.zoomAt(z === 'in' ? 1.6 : 1 / 1.6);
+    place();
   });
   // Plasseringen følger med når vinduet endrer størrelse
   if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(() => { if (!root.isConnected) { ro.disconnect(); return; } place(); }); ro.observe(map); }
@@ -24192,6 +24250,203 @@ function mtnTrap() {
     flash(kmh + ' km/h', kmh > best ? (best ? 'New record! Old: ' + best + ' km/h' : 'Speed trap') : 'Record ' + best + ' km/h', 2.6);
   }
   T.prev = a;
+}
+
+/* ================= 3D-kartet over Stomp Mountain ================= */
+// Et eget lite terrengnett av fjellet (høyden fra SYNTH.mountain.h), med kartbildet, løypene og heisene malt oppå.
+// Det har sin egen lille renderer med to tegnekall, og tegnes bare når kameraet flytter seg eller noe velges, aldri hvert
+// bilde. På Low-grafikk, eller hvis nettleseren ikke klarer en renderer til, brukes det flate kartet.
+// Høydene vises 1,3 ganger så høye som de er, så formen på fjellet synes på avstand (som på et løypekart)
+const M3_KEY = 'stomp-map3d', M3_NX = 150, M3_NZ = 188, M3_FOV = 34, M3_EX = 1.3;
+const M3 = {
+  on: (() => { try { return localStorage.getItem(M3_KEY) !== 'off'; } catch (e) { return true; } })(),
+  fail: false, r: null, scene: null, cam: null, cv: null, tex: null, img: null, H: null, lo: 0, sel: null, raf: 0, w: 0, h: 0, ms: 0,
+  // Kameraet: punktet det ser på (tx, tz), retningen (yaw 0 = fra landsbyen mot nord), vinkelen ned og avstanden
+  v: null, fitD: 0,
+};
+const m3Want = () => M3.on && !M3.fail && typeof gfxLevel !== 'undefined' && gfxLevel !== 'low';
+function m3Set(on) { M3.on = !!on; try { localStorage.setItem(M3_KEY, on ? 'on' : 'off'); } catch (e) { /* valgfritt */ } }
+// Høyden i rutenettet (samme som nettet viser), bilineært
+function m3H(x, z) {
+  const M = MTN_MAP, fx = clamp((x - M.x0) / M.w * M3_NX, 0, M3_NX), fz = clamp((z - M.z0) / M.h * M3_NZ, 0, M3_NZ);
+  const i = Math.min(M3_NX - 1, Math.floor(fx)), j = Math.min(M3_NZ - 1, Math.floor(fz)), u = fx - i, w = fz - j, n = M3_NX + 1, H = M3.H;
+  const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1];
+  return (a * (1 - u) + b * u) * (1 - w) + (c * (1 - u) + d * u) * w;
+}
+// Bygges første gang kartet vises i 3D. Gir false hvis det ikke går (da brukes 2D).
+function m3Build() {
+  if (M3.scene) return true;
+  if (M3.fail) return false;
+  let r;
+  try { r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { M3.fail = true; return false; }
+  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  r.domElement.className = 'mm-3d';
+  r.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); M3.fail = true; }, false);
+  const t0 = performance.now(), M = MTN_MAP, n = M3_NX + 1, nz = M3_NZ + 1, H = new Float32Array(n * nz);
+  let lo = 1e9;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < n; i++) { const h = mtnH(M.x0 + M.w * i / M3_NX, M.z0 + M.h * j / M3_NZ); H[j * n + i] = h; if (h < lo) lo = h; }
+  for (let k = 0; k < H.length; k++) H[k] = lo + (H[k] - lo) * M3_EX;
+  M3.H = H; M3.lo = lo; M3.ms = Math.round(performance.now() - t0);
+  // Terrenget: kartbildet som tekstur, og lyset fra nordvest bakt inn i fargen til hvert hjørne
+  const pos = new Float32Array(n * nz * 3), uv = new Float32Array(n * nz * 2), col = new Float32Array(n * nz * 3);
+  const dx = M.w / M3_NX, dz = M.h / M3_NZ, L = new THREE.Vector3(-0.55, 0.72, -0.42).normalize(), N = new THREE.Vector3();
+  for (let j = 0; j < nz; j++) for (let i = 0; i < n; i++) {
+    const k = j * n + i, h = H[k];
+    pos[k * 3] = M.x0 + dx * i; pos[k * 3 + 1] = h; pos[k * 3 + 2] = M.z0 + dz * j;
+    uv[k * 2] = i / M3_NX; uv[k * 2 + 1] = 1 - j / M3_NZ;
+    const hl = H[j * n + Math.max(0, i - 1)], hr = H[j * n + Math.min(M3_NX, i + 1)], hu = H[Math.max(0, j - 1) * n + i], hd = H[Math.min(M3_NZ, j + 1) * n + i];
+    N.set((hl - hr) / (dx * (i > 0 && i < M3_NX ? 2 : 1)), 1, (hu - hd) / (dz * (j > 0 && j < M3_NZ ? 2 : 1))).normalize();
+    const s = clamp(0.74 + 0.34 * N.dot(L), 0.55, 1.04);
+    col[k * 3] = col[k * 3 + 1] = col[k * 3 + 2] = s;
+  }
+  const idx = new Uint32Array(M3_NX * M3_NZ * 6);
+  for (let j = 0, q = 0; j < M3_NZ; j++) for (let i = 0; i < M3_NX; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.set([a, c, b, b, c, d], q); q += 6; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
+  // Teksturen: samme forhold som kartet (6000 × 7500 m), 3,75 m per piksel
+  const cv = document.createElement('canvas'); cv.width = 1600; cv.height = 2000; M3.cv = cv;
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = Math.min(4, r.capabilities.getMaxAnisotropy()); M3.tex = tex;
+  const scene = new THREE.Scene(), terr = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, vertexColors: true }));
+  scene.add(terr);
+  // Sidene ned til en sokkel, så fjellet står som en modell på bordet
+  const base = lo - 260, sp = [], sc = [], side = (x, z, h, s) => { sp.push(x, h, z, x, base, z); sc.push(s, s * 1.05, s * 1.12, s * 0.6, s * 0.64, s * 0.7); };
+  const edge = (cnt, at, s) => { const o = sp.length / 3; for (let t = 0; t <= cnt; t++) { const [x, z, h] = at(t); side(x, z, h, s); } return [o, cnt]; };
+  const strips = [
+    edge(M3_NX, t => [M.x0 + dx * t, M.z0 + M.h, H[M3_NZ * n + t]], 0.30),
+    edge(M3_NZ, t => [M.x0 + M.w, M.z0 + dz * t, H[t * n + M3_NX]], 0.22),
+    edge(M3_NZ, t => [M.x0, M.z0 + dz * t, H[t * n]], 0.26),
+    edge(M3_NX, t => [M.x0 + dx * t, M.z0, H[t]], 0.2),
+  ], si = [];
+  for (const [o, cnt] of strips) for (let t = 0; t < cnt; t++) { const a = o + t * 2; si.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3)); sg.setIndex(si);
+  scene.add(new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  M3.r = r; M3.scene = scene; M3.cam = new THREE.PerspectiveCamera(M3_FOV, 0.8, 50, 60000);
+  const img = new Image(); img.crossOrigin = 'anonymous'; img.decoding = 'async';
+  img.onload = () => { M3.img = img; m3Paint(M3.sel); m3Kick(); };
+  img.onerror = () => { M3.img = null; };
+  img.src = M.img;
+  m3Paint(null);
+  return true;
+}
+// Maler kartbildet, løypene, skogsløypene og heisene inn i teksturen (på nytt når du velger en løype)
+function m3Paint(sel) {
+  M3.sel = sel;
+  const c = M3.cv; if (!c) return;
+  const g = c.getContext('2d'), M = MTN_MAP, k = c.width / M.w;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#DCE5EE'; g.fillRect(0, 0, c.width, c.height);
+  if (M3.img) try { g.drawImage(M3.img, 0, 0, c.width, c.height); } catch (e) { /* bildet mangler */ }
+  g.setTransform(k, 0, 0, k, -M.x0 * k, -M.z0 * k); g.lineCap = 'round'; g.lineJoin = 'round';
+  const path = pts => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); };
+  const run = getComputedStyle(document.documentElement).getPropertyValue('--run').trim() || '#FF7A1A';
+  for (const l of [...mtnLines()].sort((a, b) => b.w - a.w)) {
+    const w = l.w * 1.15;
+    if (sel && sel.kind === 'run' && sel.k === l.k) { path(l.pts); g.globalAlpha = 0.5; g.strokeStyle = run; g.lineWidth = w + 90; g.stroke(); g.globalAlpha = 1; }
+    path(l.pts); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = w + 26; g.stroke();
+    g.globalAlpha = 0.95; g.strokeStyle = MTN_COL[l.c]; g.lineWidth = w; g.stroke(); g.globalAlpha = 1;
+  }
+  for (const [, w, a] of /** @type {any[]} */ (MTN.glades || [])) {
+    const pp = []; for (let i = 0; i < a.length; i += 2) pp.push([a[i], a[i + 1]]);
+    path(pp); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = w * 0.5 + 22; g.stroke();
+    g.setLineDash([34, 26]); g.lineCap = 'butt'; g.strokeStyle = 'rgba(21,24,27,.9)'; g.lineWidth = w * 0.5; g.stroke(); g.setLineDash([]); g.lineCap = 'round';
+  }
+  for (const L of mtnLiftList()) {
+    const [a, b] = L.pts;
+    path([a, b]); g.strokeStyle = 'rgba(255,255,255,.92)'; g.lineWidth = 20; g.stroke(); g.strokeStyle = '#121A23'; g.lineWidth = 8; g.stroke();
+    for (const p of [a, b]) { g.beginPath(); g.arc(p[0], p[1], 22, 0, Math.PI * 2); g.fillStyle = '#121A23'; g.fill(); g.lineWidth = 7; g.strokeStyle = '#fff'; g.stroke(); }
+  }
+  if (M3.tex) M3.tex.needsUpdate = true;
+}
+// Kameraet: avstanden som viser hele fjellet i boksen
+function m3Cam(v) {
+  const c = M3.cam, ty = m3H(v.tx, v.tz), cp = Math.cos(v.pitch);
+  c.position.set(v.tx + v.dist * Math.sin(v.yaw) * cp, ty + v.dist * Math.sin(v.pitch), v.tz + v.dist * Math.cos(v.yaw) * cp);
+  c.lookAt(v.tx, ty, v.tz); c.updateMatrixWorld();
+}
+function m3Fit() {
+  const M = MTN_MAP, v = { tx: M.x0 + M.w / 2, tz: M.z0 + M.h * 0.5, yaw: 0, pitch: 0.7, dist: 9000 }, P = new THREE.Vector3();
+  const pts = []; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) { const x = M.x0 + M.w * i / 4, z = M.z0 + M.h * j / 4; pts.push([x, m3H(x, z), z]); }
+  // Avstanden der alt så vidt får plass, så midten av fjellet midt i boksen i høyden (ellers blir det mye himmel over)
+  const fitD = () => {
+    let a = 2000, b = 40000;
+    for (let it = 0; it < 22; it++) {
+      v.dist = (a + b) / 2; m3Cam(v);
+      const ok = pts.every(([x, y, z]) => { P.set(x, y, z).project(M3.cam); return Math.abs(P.x) < 0.94 && Math.abs(P.y) < 0.94; });
+      if (ok) b = v.dist; else a = v.dist;
+    }
+    v.dist = b; m3Cam(v);
+  };
+  for (let pass = 0; pass < 3; pass++) {
+    fitD();
+    let y0 = 1, y1 = -1; for (const [x, y, z] of pts) { P.set(x, y, z).project(M3.cam); y0 = Math.min(y0, P.y); y1 = Math.max(y1, P.y); }
+    const c = (y0 + y1) / 2, d = -c * v.dist * Math.tan(M3_FOV * Math.PI / 360) / Math.sin(v.pitch);
+    v.tz = clamp(v.tz + d, M.z0, M.z0 + M.h);
+  }
+  fitD(); M3.fitD = v.dist; return v;
+}
+function m3Kick() {
+  if (M3.raf || !M3.r) return;
+  M3.raf = requestAnimationFrame(() => { M3.raf = 0; if (!M3.r.domElement.isConnected) return; try { M3.r.render(M3.scene, M3.cam); } catch (e) { M3.fail = true; } });
+}
+// Visningen kartet bruker (samme grensesnitt som det flate kartet i mtnMapWire)
+function m3View(map) {
+  if (!m3Build()) return null;
+  const M = MTN_MAP, cv = M3.r.domElement, P = new THREE.Vector3(), R = new THREE.Raycaster();
+  map.insertBefore(cv, map.querySelector('.mm-ov'));
+  if (!M3.v) M3.v = m3Fit();
+  const v = M3.v, clampT = () => { v.tx = clamp(v.tx, M.x0, M.x0 + M.w); v.tz = clamp(v.tz, M.z0, M.z0 + M.h); v.dist = clamp(v.dist, 450, M3.fitD * 1.35); };
+  const size = () => {
+    const r = map.getBoundingClientRect(), w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
+    if (w !== M3.w || h !== M3.h) { M3.w = w; M3.h = h; M3.r.setSize(w, h, false); M3.cam.aspect = w / h; M3.cam.updateProjectionMatrix(); }
+    return r;
+  };
+  // Meter per piksel der kameraet ser (eller ved et punkt i avstanden d)
+  const mpp = d => 2 * (d || v.dist) * Math.tan(M3_FOV * Math.PI / 360) / Math.max(1, M3.h);
+  return {
+    is3d: true,
+    scale: () => v.dist,
+    zoomed: () => v.dist < M3.fitD * 0.5,
+    mpp: () => mpp(),
+    // Strålen fra skjermen gjennom kameraet, fulgt til den treffer terrenget
+    toWorld(cx, cy) {
+      const r = map.getBoundingClientRect(); R.setFromCamera({ x: (cx - r.left) / r.width * 2 - 1, y: 1 - (cy - r.top) / r.height * 2 }, M3.cam);
+      const o = R.ray.origin, d = R.ray.direction, step = Math.max(6, v.dist / 400);
+      let t0 = 0, hit = -1, inside = false;
+      for (let t = 0; t < 70000; t += step) {
+        const x = o.x + d.x * t, z = o.z + d.z * t;
+        if (x < M.x0 || x > M.x0 + M.w || z < M.z0 || z > M.z0 + M.h) { if (inside || (d.y > 0 && o.y + d.y * t > 6000)) break; t0 = t; continue; }
+        inside = true;
+        if (o.y + d.y * t <= m3H(x, z)) { hit = t; break; }
+        t0 = t;
+      }
+      if (hit < 0) return null;
+      for (let i = 0; i < 8; i++) { const m = (t0 + hit) / 2, x = o.x + d.x * m, z = o.z + d.z * m; if (o.y + d.y * m <= m3H(x, z)) hit = m; else t0 = m; }
+      const x = o.x + d.x * hit, z = o.z + d.z * hit;
+      return { x, z, mpp: mpp(hit) };
+    },
+    begin: () => ({ ...v }),
+    pan(s, dx, dy) {
+      const k = mpp(s.dist), cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), f = 1 / Math.max(0.35, Math.sin(s.pitch));
+      v.tx = s.tx - cy * dx * k - sy * dy * k * f; v.tz = s.tz + sy * dx * k - cy * dy * k * f; clampT();
+    },
+    orbit(s, dx, dy) { v.yaw = s.yaw - dx * 0.006; v.pitch = clamp(s.pitch + dy * 0.004, 0.42, 1.45); },
+    zoomAt(f, cx, cy) {
+      const q = cx == null ? null : this.toWorld(cx, cy), d0 = v.dist;
+      v.dist = clamp(d0 / f, 450, M3.fitD * 1.35);
+      if (q) { const u = 1 - v.dist / d0; v.tx += (q.x - v.tx) * u; v.tz += (q.z - v.tz) * u; }
+      clampT();
+    },
+    fit() { M3.v = m3Fit(); Object.assign(v, M3.v); M3.v = v; },
+    select(sel) { if (M3.sel !== sel) m3Paint(sel); },
+    // Posisjonene på skjermen for merkene oppå kartet, etter at kameraet er flyttet
+    frame() {
+      const r = size(); m3Cam(v); m3Kick();
+      /** @type {(x: number, z: number, up?: number) => [number, number, boolean]} */
+      const proj = (x, z, up = 0) => { P.set(x, m3H(x, z) + up, z).project(M3.cam); return [(P.x + 1) / 2 * r.width, (1 - P.y) / 2 * r.height, P.z > 1]; };
+      return proj;
+    },
+  };
 }
 
 /* ================= Lotta: hinderet i løypene på Stomp Mountain ================= */
@@ -26158,7 +26413,8 @@ function updateHUD() {
     const C = sk.condO, cc = C && !sk.ride ? ` <span class="cond" style="border-color:${C.css}">${C.name}${C.id === 'powder' ? ' ' + powderDepth() + ' cm' : ''}</span>` : '';
     const ph = (sk.ride ? `Riding up ${esc(sk.ride.L.name)}` : P ? `${slopeChip(P)} ${esc(P.name)}` : 'Off piste') + cc;
     setHTML($('sk-piste'), ph);
-    $('sk-piste').hidden = !!(sk.jump && sk.jump.phase !== 'out') || !!sk.wing;
+    // I heisen står navnet øverst til venstre, men ikke med delt skjerm (der er det feltet skjult)
+    $('sk-piste').hidden = !!(sk.jump && sk.jump.phase !== 'out') || !!sk.wing || (!!sk.ride && !$('skihud').classList.contains('split'));
     setHTML($('sk-msg'), sk.msgT > 0 && !RP.on && !(sk.flow && sk.flow.stamp && flowOn()) ? `${esc(sk.msg)}${sk.msgSub ? `<small>${esc(sk.msgSub)}</small>` : ''}` : '');
     let at = !sk.ride && T ? avalAt(sk.pos.x, sk.pos.z) : 0;
     if (at === 1 && T.aval < 2) at = 0;
