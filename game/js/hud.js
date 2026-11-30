@@ -5,7 +5,7 @@ const TECH_WORD = { carve: 'Carving', skid: 'Skid', hockey: 'Hockey stop', ploug
 const JUMP_WORD = { gate: 'At the gate', inrun: 'Inrun', flight: 'Flight' };
 function phaseText() {
   const now = U.uTime.value, L = sk.landTag, C = sk.comp;
-  if (sk.ride) return ['On ' + sk.ride.L.name, Math.round((1 - Math.min(sk.ride.t, 1)) * sk.ride.dur) + ' s to the top · Space speeds up · E skips'];
+  if (sk.ride) return ['On ' + sk.ride.L.name, ''];
   if (sk.crash > 0) return [L && L.until > now ? L.txt : 'Crash!', 'bad'];
   if (C && C.count > 0) return [Math.ceil(C.count) <= 3 ? String(Math.ceil(C.count)) : 'Ready', ''];
   if (sk.wing) return ['Wingsuit', ''];
@@ -32,6 +32,7 @@ const fmtClockRun = s => { const m = Math.floor(s / 60), r = Math.floor(s % 60);
 // Hvor langt ned du har kommet: langs løypa i et renn eller i løypa du står i, ellers mot målhøyden
 function progInfo() {
   const C = sk.comp, y = sk.pos.y, P = C ? (C.P || C.X) : sk.piste;
+  if (sk.ride) return { f: null, lab: `${Math.max(0, Math.round((1 - Math.min(sk.ride.t, 1)) * sk.ride.dur))} s to the top` };
   if (P && P.samples && P.len2) {
     let bd = 1e18, bs = 0, bk = 0;
     P.samples.forEach((s, k) => { const d = (s.x - sk.pos.x) ** 2 + (s.z - sk.pos.z) ** 2; if (d < bd) { bd = d; bs = s.d; bk = k; } });
@@ -109,7 +110,8 @@ function skiHUD(clock) {
   setTxt('sk-pts', NF.format(Math.round(shown)));
   flowHUD();
   // I tråkkemaskinen er det ingen poeng å vise
-  const pe2 = $('sk-pts').parentElement, hp = sk.gear === 'groomer'; if (pe2.hidden !== hp) pe2.hidden = hp;
+  const pe2 = $('sk-pts').parentElement, hp = sk.gear === 'groomer' || (!(C && C.kind === 'park') && shown < 1 && !cbm); if (pe2.hidden !== hp) pe2.hidden = hp;
+  const se = $('sk-spd').closest('.spd'), hs = !!sk.ride; if (se.hidden !== hs) se.hidden = hs;
   setTxt('sk-combo', cbm ? `Combo ×${NF1.format(cbm)}` : '');
   setTxt('sk-spd', String(kmh));
   const lit = Math.round(Math.min(1, kmh / 120) * TACH_N);

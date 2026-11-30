@@ -37,6 +37,7 @@ function setGear(g) {
   sk.gear = g;
   try { localStorage.setItem(GEAR_KEY, g); } catch (e) { /* valgfritt */ }
   applyGearVisual();
+  if (typeof applyHelp === 'function') applyHelp();
 }
 // Langrennsski brukes bare i langrennsløypa: de byttes tilbake når du går ut, og i alpinbakken
 function xcGearOn() { if (sk.gear !== 'xc') { sk.autoXC = sk.gear; setGear('xc'); } }
@@ -46,7 +47,7 @@ function cycleGear() {
   // På Stomp Mountain er det ingen langrennsløyper, så langrennsskiene er ikke med i rekken der
   const order = Object.keys(GEAR).filter(k => gearOK(k) && !GEAR[k].hidden && !(k === 'xc' && PLAY && PLAY.id === 'mountain'));
   const g = order[(order.indexOf(sk.gear) + 1) % order.length];
-  setGear(g); sfx('gear'); gearStrip(order); if (typeof mtnAsSync === 'function' && PLAY && PLAY.id === 'mountain') mtnAsSync(); flash(GEAR[g].name, { board: 'No poles: Q pushes with your back foot', sled: 'Steer with A/D, brake with S', bike: 'Q pedals, S brakes, space jumps', xc: 'W skates, Q poles, E shoots at the range', scooter: 'W throttles, S brakes, A/D steers', dogs: 'W: Mush! S brakes, A/D steers' }[g] || '', 1.4);
+  setGear(g); sfx('gear'); gearStrip(order); if (typeof mtnAsSync === 'function' && PLAY && PLAY.id === 'mountain') mtnAsSync(); flash(GEAR[g].name, '', 1.4);
 }
 // Stripen som viser alt utstyret når du trykker G, med det du har nå uthevet. Forsvinner etter to sekunder.
 let gearStripT = 0;
@@ -177,4 +178,16 @@ function applyHelp() {
   // Tastehjelpen følger styringen: tohånd (piltastene trikser) eller klassisk
   const th = typeof twoHand === 'function' && twoHand();
   for (const k of ['', '2', '3']) { const a = document.getElementById('sk-help-th' + k), c = document.getElementById('sk-help-cl' + k); if (a) a.hidden = !th; if (c) c.hidden = th; }
+  // Utstyr som styres annerledes enn skiene, får en egen rad
+  const ge = document.getElementById('sk-help-gear'), gk = GEAR_KEYS[sk.gear];
+  if (ge) { ge.hidden = !gk; if (gk && ge.dataset.g !== sk.gear) { ge.dataset.g = sk.gear; ge.innerHTML = `<b>${esc(GEAR[sk.gear].name)}</b>${gk}`; } }
 }
+const _gk = k => k.split(' ').map(c => `<span class="kbd">${c}</span>`).join('');
+const GEAR_KEYS = {
+  board: `${_gk('Q')} push`,
+  sled: `${_gk('A D')} steer ${_gk('S')} brake`,
+  bike: `${_gk('Q')} pedal ${_gk('S')} brake ${_gk('Space')} jump`,
+  xc: `${_gk('W')} skate ${_gk('Q')} pole ${_gk('E')} shoot`,
+  scooter: `${_gk('W')} throttle ${_gk('S')} brake ${_gk('A D')} steer`,
+  dogs: `${_gk('W')} mush ${_gk('S')} brake ${_gk('A D')} steer`,
+};

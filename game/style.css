@@ -817,6 +817,8 @@ input[type=range]{accent-color:var(--acc);height:20px}
 
 /* ---------- FPS-måleren over verktøylinja ---------- */
 #fps{bottom:calc(84px + var(--sab))}
+/* På ski står måleren til høyre under minikartet, så den ikke dekker tastehjelpen */
+#app:has(#skihud:not([hidden])) #fps{left:auto;right:max(14px,calc(var(--sar) + 14px));bottom:auto;top:calc(392px + var(--sat))}
 
 /* ---------- Mellomstore skjermer ---------- */
 @media (max-width:1280px){#topbar .brand .bt small{display:none} #topbar .chip.av.opt{display:none}}
@@ -1385,6 +1387,13 @@ body.streetcam #labels{opacity:0;pointer-events:none;transition:opacity .3s}
 #modal .mm-zoom button{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:8px;cursor:pointer;background:rgba(14,20,27,.82);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
 #modal .mm-zoom button:hover{background:#1C2833}
 #modal .mm-zoom .pc-ic{width:16px;height:16px}
+/* 3D-kartet: terrenget i et eget lerret under merkene, med himmel bak */
+#modal .mm-map.is3d{background:linear-gradient(180deg,#46698C 0%,#8FAFCB 46%,#C9D8E4 100%)}
+#modal .mm-map.is3d .mm-svg{display:none}
+#modal .mm-map .mm-3d{position:absolute;inset:0;width:100%;height:100%;display:block}
+#modal .mm-map:not(.is3d) .mm-3d{display:none}
+#modal .mm-zoom .mm-3db{font:700 12.5px/1 var(--f-display);letter-spacing:.06em}
+#modal .mm-zoom .mm-3db[aria-pressed="true"]{background:var(--run);box-shadow:none}
 #modal .mm-side{flex:none;width:330px;height:calc(var(--mmw) * 1.25);display:flex;flex-direction:column;gap:14px;min-height:0}
 #modal .mm-info{padding:16px 16px 14px;border-radius:12px;background:linear-gradient(180deg,#1A222C,#131920);border:1px solid rgba(255,255,255,.07)}
 #modal .mm-eyebrow{font:700 11.5px/1 var(--f-display);letter-spacing:.18em;text-transform:uppercase;color:var(--run-2)}

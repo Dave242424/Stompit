@@ -21,7 +21,7 @@ Spillet må serveres over http og ikke åpnes som fil, fordi kartene (`maps/`), 
 
 | Mappe / fil | Innhold |
 |---|---|
-| `game/js/*.js` | All spillkode, 78 filer. De limes sammen i rekkefølgen i `game/order.txt`, i ett felles globalt skop: funksjoner og `const` på toppnivå er synlige for alle filene. |
+| `game/js/*.js` | All spillkode, 80 filer. De limes sammen i rekkefølgen i `game/order.txt`, i ett felles globalt skop: funksjoner og `const` på toppnivå er synlige for alle filene. |
 | `game/head.html`, `game/body.html`, `game/style.css` | HTML-skallet, HUD-en og all CSS. |
 | `data/embedded.html` | Innebygde data for regionene (terreng og skog, base64). |
 | `maps/*.json` | Kart for de ekte verdensregionene (lastes ved behov). |
@@ -39,6 +39,7 @@ Spillet må serveres over http og ikke åpnes som fil, fordi kartene (`maps/`), 
 - `core.js`: hjelpefunksjoner (`clamp`, `lerp`, `smooth`, `DEG`) og regionene.
 - `synth.js`: det genererte terrenget, blant annet Stomp Mountain og slopestyle-løypene (`crsMake`, `COURSE`, `SLOPE`, `MTN_PARK`).
 - `mountain.js`: Stomp Mountain (løyper, heiser, parken, kartet og startstedene).
+- `mtnmap3d.js`: kartet over Stomp Mountain i 3D, med en egen liten renderer som bare tegner når kameraet flyttes. På Low-grafikk brukes det flate kartet.
 - `ski.js`: skifysikk, landing og fall, kamera og kroppsstilling. Hvert bilde går gjennom `skiFrame`.
 - `physics.js`: svingene, simuleringen og triksene i lufta (`airRot`, `airRotHelp`).
 - `tricks.js`: lading, pop, press og butter.
@@ -70,6 +71,7 @@ Du trenger Node. `npm install` henter Playwright, TypeScript og Spector (versjon
 ```bash
 npm run typecheck                    # typesjekk av game/js mot grunnlinjen i tools/tsc-baseline.txt
 bash tests/run.sh                    # hele regresjonen (ved ALT GRØNT lagres fingeravtrykket av koden i shots/regress-ok.txt)
+JOBS=3 bash tests/run.sh             # flere nettlesere samtidig, bare raskere på en maskin med mange raske kjerner
 node tools/fingerprint.js            # fingeravtrykket av koden som testes, se /publiser
 node tests/regress.js tricks rails   # bare noen scenarier (mot en server du har startet selv, se BASE og PAGE)
 ```
@@ -80,6 +82,7 @@ Scenariene er:
 |---|---|
 | `boot` | Oppstart. |
 | `mountain` | Stomp Mountain. |
+| `kart3d` | 3D-kartet: nettet, tegningen, klikk, zoom, snu og byttet til det flate kartet. |
 | `tricks`, `tricks_mid`, `tricks_real` | Triks på alle tre hjelpenivåene. |
 | `flow` | Flow-komboen og at snøen er lik hver gang. |
 | `rails` | Pop og triks av rails. |
@@ -87,7 +90,7 @@ Scenariene er:
 | `skier` | Skiløperen fra Blender: skjelettet følger kroppen i alle stillinger. |
 | `lyd` | Lydene. |
 | `slopestyle` | Farten mot hvert hopp og rene landinger i alle tre parkene. |
-| `presets` | Alle faste løyper. |
+| `presets` | Alle faste løyper, sortert etter region (hver region bygges én gang). |
 | `replay` | Repris. |
 | `tycoon` | Tycoon-modusen. |
 

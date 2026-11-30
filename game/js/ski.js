@@ -43,7 +43,7 @@ function enterSki(x, z, psi, label) {
   for (const id of ['tools', 'panel', 'topbar', 'labels', 'goalcard']) document.getElementById(id).hidden = true; if (typeof applyHide === 'function') applyHide(false); if (typeof viewMenu === 'function') viewMenu(false);
   document.getElementById('skihud').hidden = false;
   document.getElementById('touchski').hidden = !matchMedia('(pointer: coarse)').matches;
-  flash(label || 'Ready, set, go!', 'A/D to turn');
+  flash(label || 'Ready, set, go!');
   mmShow(true); MM.last = 0; applyHelp(); p2Enter(); rpReset();
   // Første gang med tohåndsstyring: si fra om at triksene har flyttet til piltastene
   if (twoHand()) { try { if (!localStorage.getItem('stomp-controls-seen')) { localStorage.setItem('stomp-controls-seen', '1'); toast('New: tricks are on the arrow keys. Hold ↓ ↑ ← → as you take off, and grab with W/S/A/D in the air. Change it under Settings.', 'good'); } } catch (e) { /* valgfritt */ } }
@@ -105,7 +105,6 @@ function startRide(L) {
   sk.ride = { L, t: 0, dur: ground ? clamp(L.len / T.speed / 6, 8, 20) : clamp(L.plen / T.speed / 5, 14, 34), seat: S ? (L.type === 'gondola' ? 0 : Math.floor(S.length / 2)) : -1, m: null, mates: [] };
   if (S) sk.ride.mates = S.map((q, i) => i !== sk.ride.seat && Math.random() < (L.type === 'gondola' ? 0.5 : 0.6) ? Math.floor(Math.random() * 10) : -1);
   sk.vel.set(0, 0, 0); sfx('liftOn');
-  flash('On ' + L.name, 'Hold Space to speed up · E skips · C changes camera', 2.6);
 }
 const _rdq = new THREE.Quaternion(), _rde = new THREE.Euler(0, 0, 0, 'YXZ'), _rdv = new THREE.Vector3(), _rds1 = new THREE.Vector3(1, 1, 1);
 function ridePose(dt) {

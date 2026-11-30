@@ -846,7 +846,8 @@ function updateHUD() {
     const C = sk.condO, cc = C && !sk.ride ? ` <span class="cond" style="border-color:${C.css}">${C.name}${C.id === 'powder' ? ' ' + powderDepth() + ' cm' : ''}</span>` : '';
     const ph = (sk.ride ? `Riding up ${esc(sk.ride.L.name)}` : P ? `${slopeChip(P)} ${esc(P.name)}` : 'Off piste') + cc;
     setHTML($('sk-piste'), ph);
-    $('sk-piste').hidden = !!(sk.jump && sk.jump.phase !== 'out') || !!sk.wing;
+    // I heisen står navnet øverst til venstre, men ikke med delt skjerm (der er det feltet skjult)
+    $('sk-piste').hidden = !!(sk.jump && sk.jump.phase !== 'out') || !!sk.wing || (!!sk.ride && !$('skihud').classList.contains('split'));
     setHTML($('sk-msg'), sk.msgT > 0 && !RP.on && !(sk.flow && sk.flow.stamp && flowOn()) ? `${esc(sk.msg)}${sk.msgSub ? `<small>${esc(sk.msgSub)}</small>` : ''}` : '');
     let at = !sk.ride && T ? avalAt(sk.pos.x, sk.pos.z) : 0;
     if (at === 1 && T.aval < 2) at = 0;

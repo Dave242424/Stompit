@@ -32,6 +32,38 @@ S.mountain = async p => p.evaluate(async () => {
   mtnSetAs('ski'); await startMountain('mid'); sk.hold = false; run(30); out.ski = sk.gear;
   return out;
 });
+// 3D-kartet (testene kjører ellers på Low, der det flate kartet brukes): nettet bygges og tegnes, klikk velger et sted,
+// zoom og snu flytter kameraet, og knappen bytter til det flate kartet og tilbake
+S.kart3d = async p => {
+  const lerret = () => p.evaluate(() => {
+    M3.r.render(M3.scene, M3.cam); const gl = M3.r.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4); let n = 0;
+    for (let i = 1; i <= 5; i++) for (let j = 1; j <= 5; j++) { gl.readPixels(Math.floor(w * i / 6), Math.floor(h * j / 6), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (px[3] > 0) n++; }
+    return n;
+  });
+  await p.evaluate(() => { gfxLevel = 'medium'; m3Set(true); mtnMap(); });
+  await p.waitForTimeout(800);
+  const out = await p.evaluate(() => ({ is3d: !!document.querySelector('.mm-map.is3d'), fail: M3.fail, nett: M3.H ? M3.H.length : 0, nåler: document.querySelectorAll('.mm-pin:not(.off)').length }));
+  out.terreng = await lerret();
+  const [cx, cy] = await p.evaluate(() => { const b = document.querySelector('.mm-map').getBoundingClientRect(); return [b.left + b.width * 0.5, b.top + b.height * 0.55]; });
+  await p.evaluate(() => { mtnSel = null; });
+  await p.mouse.click(cx, cy); await p.waitForTimeout(200);
+  out.valgt = await p.evaluate(() => mtnSel ? mtnSel.kind + ' ' + Math.round(mtnSel.x) + ',' + Math.round(mtnSel.z) : null);
+  const d0 = await p.evaluate(() => M3.v.dist);
+  await p.mouse.move(cx, cy); await p.mouse.wheel(0, -400); await p.waitForTimeout(200);
+  const d1 = await p.evaluate(() => M3.v.dist);
+  await p.keyboard.down('Shift'); await p.mouse.down(); await p.mouse.move(cx + 120, cy - 30, { steps: 3 }); await p.mouse.up(); await p.keyboard.up('Shift');
+  const yaw = await p.evaluate(() => M3.v.yaw);
+  out.zoom = d1 < d0 * 0.9 ? 'ok' : 'FEIL ' + Math.round(d0) + ' → ' + Math.round(d1);
+  out.snu = Math.abs(yaw) > 0.3 ? 'ok' : 'FEIL ' + yaw.toFixed(2);
+  out.etterpå = await lerret();
+  await p.click('[data-zoom="3d"]'); await p.waitForTimeout(200);
+  out.flatt = await p.evaluate(() => !document.querySelector('.mm-map.is3d') && !!document.querySelector('.mm-svg'));
+  await p.click('[data-zoom="3d"]'); await p.waitForTimeout(200);
+  out.igjen = await p.evaluate(() => !!document.querySelector('.mm-map.is3d'));
+  if (!out.is3d || out.fail || out.nett !== 151 * 189 || out.nåler < 3 || out.terreng < 15 || out.etterpå < 10 || !out.valgt || !out.flatt || !out.igjen) out.status = 'FEIL';
+  await p.evaluate(() => { gfxLevel = 'low'; });
+  return out;
+};
 // Triks på det mellomstore hoppet i Stomp Park: tasten lader trikset, kroppen lander det
 // Uten hjelp (skilled): løperen holder tasten til rotasjonen med åpen kropp rekker målet (nf salti, nh halve skruer), med 7,5 % margin
 S.tricks = async (p, skilled) => p.evaluate(async skilled => {
@@ -220,8 +252,9 @@ S.slopestyle = async p => {
   return out;
 };
 // Alle de faste løypene: start, tell ned, kjør 3 s
+// Alle de faste løypene. De kjøres sortert etter region, så hver region bygges bare én gang (det er byggingen som tar tid).
 S.presets = async p => {
-  const ids = await p.evaluate(() => PRESETS.map(P => P.id)), out = {};
+  const ids = await p.evaluate(() => PRESETS.map((P, i) => [P.region, i, P.id]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]).map(q => q[2])), out = {};
   for (const id of ids) {
     out[id] = await p.evaluate(async id => {
       try { await startPreset(id); } catch (e) { return 'startfeil: ' + e.message; }
@@ -252,29 +285,39 @@ S.tycoon = async p => p.evaluate(async () => {
   enterSki(ski.x, ski.z, null, 'test'); sk.hold = false; for (let i = 0; i < 120; i++) skiFrame(1 / 60);
   return { region: REGION.id, dag: G.today && G.today.day, heiser: G.lifts.length, løyper: G.slopes.length, gjester: (typeof agents !== 'undefined' ? agents.length : -1), mode };
 });
+// Ett scenario i en ny side i nettleseren b. Gir true når det er grønt.
+async function runOne(b, name) {
+  const fn = S[name], p = await b.newPage({ viewport: { width: 960, height: 540 } });
+  await p.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('stomp-gfx', 'low'); localStorage.setItem('tromso-skitycoon-music', 'off'); } catch (e) { } });
+  const errs = []; p.on('pageerror', e => errs.push('pageerror: ' + e.message + ' | ' + (e.stack || '').split('\n').slice(1, 3).join(' ')));
+  p.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) errs.push('console: ' + m.text()); });
+  const t0 = Date.now(); let res;
+  try {
+    await p.goto(BASE + '/' + (process.env.PAGE || 'test.html'));
+    await p.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 300000 });
+    res = await fn(p);
+  } catch (e) { errs.push('test: ' + e.message.split('\n')[0]); }
+  if (/FEIL|FALL/.test(JSON.stringify(res || ''))) errs.push('resultat: ' + JSON.stringify(res));
+  const ok = !errs.length;
+  console.log(`[${name}] ${Math.round((Date.now() - t0) / 1000)} s ${JSON.stringify(res)}\n[${name}] feil: ${ok ? 'ingen' : errs.slice(0, 6).join('\n  ')}`);
+  await p.close();
+  return ok;
+}
+// Ett scenario om gangen. JOBS=3 kjører flere nettlesere samtidig, de lengste først, men på en maskin med få raske
+// kjerner går det tregere (grafikken i testene bruker allerede flere tråder), så standard er 1.
+const LONG = ['presets', 'flow', 'replay', 'slopestyle', 'mountain', 'tricks', 'tricks_mid', 'tricks_real', 'rails'];
 (async () => {
-  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  let fails = 0;
-  for (const [name, fn] of Object.entries(S)) {
-    if (only.length && !only.includes(name)) continue;
-    const p = await b.newPage({ viewport: { width: 960, height: 540 } });
-    await p.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('stomp-gfx', 'low'); localStorage.setItem('tromso-skitycoon-music', 'off'); } catch (e) { } });
-    const errs = []; p.on('pageerror', e => errs.push('pageerror: ' + e.message + ' | ' + (e.stack || '').split('\n').slice(1, 3).join(' ')));
-    p.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) errs.push('console: ' + m.text()); });
-    const t0 = Date.now(); let res;
-    try {
-      await p.goto(BASE + '/' + (process.env.PAGE || 'test.html'));
-      await p.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 300000 });
-      res = await fn(p);
-    } catch (e) { errs.push('test: ' + e.message.split('\n')[0]); }
-    if (/FEIL|FALL/.test(JSON.stringify(res || ''))) errs.push('resultat: ' + JSON.stringify(res));
-    const ok = !errs.length; if (!ok) fails++;
-    console.log(`[${name}] ${Math.round((Date.now() - t0) / 1000)} s ${JSON.stringify(res)}`);
-    console.log(`[${name}] feil: ${ok ? 'ingen' : errs.slice(0, 6).join('\n  ')}`);
-    await p.close();
-  }
+  const jobs = Math.max(1, Math.floor(+process.env.JOBS || 1)), T0 = Date.now();
+  const names = Object.keys(S).filter(n => !only.length || only.includes(n));
+  if (jobs > 1) names.sort((a, b) => (LONG.indexOf(a) + 1 || 99) - (LONG.indexOf(b) + 1 || 99));
+  let fails = 0, next = 0;
+  const worker = async () => {
+    const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+    try { while (next < names.length) { const name = names[next++]; if (!(await runOne(b, name))) fails++; } } finally { await b.close(); }
+  };
+  await Promise.all(Array.from({ length: Math.min(jobs, names.length) }, worker));
+  console.log(`${names.length} scenarier på ${Math.round((Date.now() - T0) / 1000)} s, ${jobs} samtidig`);
   console.log(fails ? `FEILET: ${fails}` : 'ALT GRØNT');
   // Kode 1 ved feil, så tests/run.sh vet om kjøringen var grønn
   process.exitCode = fails ? 1 : 0;
-  await b.close();
 })();
