@@ -21,11 +21,17 @@ ikke er en feil, forklares for brukeren, og grunnlinjen oppdateres med `npm run 
 brukeren har sagt ja.
 
 ## 3. Regresjonen
-`bash tests/run.sh` skal ende med `ALT GRØNT`. Den tar rundt 11 minutter, så kjør den i bakgrunnen og vent på
-varselet. Ved `FEILET: n`: vis linjene `[scenario] feil: ...` og stopp.
+Sammenlign først `node tools/fingerprint.js` med første linje i `shots/regress-ok.txt` (avtrykket fra siste fulle
+kjøring med `ALT GRØNT`, skrevet av `tests/run.sh`).
+- **Likt:** akkurat denne koden er testet grønt. Hopp over regresjonen, og si til brukeren at den ble hoppet over og
+  når den grønne kjøringen var (andre linje i fila).
+- **Ulikt, eller fila mangler:** `bash tests/run.sh` skal ende med `ALT GRØNT`. Den tar rundt 11 minutter, så kjør
+  den i bakgrunnen og vent på varselet. Ved `FEILET: n`: vis linjene `[scenario] feil: ...` og stopp.
+  En kjøring med bare noen scenarier (`bash tests/run.sh rails`) teller ikke.
 
 ## 4. Bygg
-`python3 build.py` lager `stomp-it.html` fra den samme kilden som ble testet.
+`python3 build.py` lager `stomp-it.html` fra den samme kilden som ble testet. Kjør `node tools/fingerprint.js`
+rett etterpå: avtrykket skal fortsatt være det samme som i `shots/regress-ok.txt`. Er det ikke det, begynn på nytt fra steg 2.
 
 ## 5. Sjekk av den ferdige siden
 Denne skal gi `0`:
@@ -36,7 +42,8 @@ Sjekk også at siden er under 16 MB.
 
 ## 6. Publiser (spør først)
 Publisering er synlig for andre, så vis brukeren dette og vent på et klart ja:
-typesjekk OK, ALT GRØNT, størrelsen på `stomp-it.html` og hvilken artifact den går til.
+typesjekk OK, ALT GRØNT (og om regresjonen ble kjørt nå eller hoppet over fordi koden er uendret), størrelsen på
+`stomp-it.html` og hvilken artifact den går til.
 
 - Finn den publiserte Stomp It med Artifact-verktøyet (`action: "list"`). Les den (`action: "read"`) før du publiserer,
   og publiser til den samme `url`-en, så lenken og topplisten (`window.claude.use('db')` i `board.js`) beholdes.

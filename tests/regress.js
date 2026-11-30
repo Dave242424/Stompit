@@ -274,5 +274,7 @@ S.tycoon = async p => p.evaluate(async () => {
     await p.close();
   }
   console.log(fails ? `FEILET: ${fails}` : 'ALT GRØNT');
+  // Kode 1 ved feil, så tests/run.sh vet om kjøringen var grønn
+  process.exitCode = fails ? 1 : 0;
   await b.close();
 })();

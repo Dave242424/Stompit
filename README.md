@@ -69,7 +69,8 @@ Du trenger Node. `npm install` henter Playwright, TypeScript og Spector (versjon
 
 ```bash
 npm run typecheck                    # typesjekk av game/js mot grunnlinjen i tools/tsc-baseline.txt
-bash tests/run.sh                    # hele regresjonen
+bash tests/run.sh                    # hele regresjonen (ved ALT GRØNT lagres fingeravtrykket av koden i shots/regress-ok.txt)
+node tools/fingerprint.js            # fingeravtrykket av koden som testes, se /publiser
 node tests/regress.js tricks rails   # bare noen scenarier (mot en server du har startet selv, se BASE og PAGE)
 ```
 
