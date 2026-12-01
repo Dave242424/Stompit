@@ -170,9 +170,12 @@ function airStart(load = 0) {
 // og én til for hver 0,3 s. Slipper du, roterer kroppen akkurat dit med jevn fart fordelt over lufttida, og er ferdig litt før
 // landingen (den glir mykt inn de siste gradene og ser etter landingen). Trikset kan bare lades så langt du rekker: farten er
 // mellom en rolig, stilig rotasjon (min) og den raskeste kroppen klarer sammentrukket (max). Skråskruer har minst 360 i skru.
-const ROT = { sStep: 0.15, fStep: 0.3, sMin: 4.2, sMax: 10, fMin: 3.6, fMax: 7.5, margin: 0.14, sNat: 6, fNat: 5, ease: 60 };
+// Ekte skikjørere roterer fort (en 360 tar under et sekund) og er ferdige i god tid: de siste tidelene åpner kroppen seg
+// og ser ned mot landingen. Derfor er laveste fart en rolig, åpen rotasjon (360 og 290 grader i sekundet), ikke sakte
+// film over hele lufttida, og jo større hopp, jo tidligere er kroppen ferdig (margin + land ganger hvor stort hoppet er).
+const ROT = { sStep: 0.15, fStep: 0.3, sMin: 6.3, sMax: 10, fMin: 5, fMax: 7.5, margin: 0.14, land: 0.12, sNat: 6, fNat: 5, ease: 60 };
 function airRotHelp(dt, fk, st2, A, S, H, tl, late) {
-  const T = Math.max(0.05, tl - ROT.margin), can = !late && sk.air < H.win && tl > 0.3;
+  const T = Math.max(0.05, tl - ROT.margin - ROT.land * smooth(0.6, 2.2, sk.air + tl)), can = !late && sk.air < H.win && tl > 0.3;
   const sMax = ROT.sMax * S, fMax = ROT.fMax * S * (sk.off ? 0.8 : 1);
   // Lading: n er antall halve skruer (eller hele salti) med fortegn for retningen
   const charge = (on, dir, nk, hk, stepT, per, vmax, cur) => {
@@ -204,7 +207,8 @@ function airRotHelp(dt, fk, st2, A, S, H, tl, late) {
     v = Math.min(v, Math.sqrt(2 * ROT.ease * left) + 0.6, left / dt);
     return d * v;
   };
-  const vs = drive(A.ns, Math.PI, sk.spin, ROT.sMin, sMax), vf = drive(A.nf, TAU, sk.flip, ROT.fMin, fMax);
+  // Rolig rotasjon (Calm i innstillingene) senker også laveste fart, og den er aldri over den høyeste
+  const sK = Math.min(1, S), vs = drive(A.ns, Math.PI, sk.spin, Math.min(ROT.sMin * sK, sMax), sMax), vf = drive(A.nf, TAU, sk.flip, Math.min(ROT.fMin * sK, fMax), fMax);
   const k = 1 - Math.exp(-14 * dt);
   A.vs = lerp(A.vs || 0, vs, k); A.vf = lerp(A.vf || 0, vf, k);
   // Ingen overskyting: aldri forbi målet

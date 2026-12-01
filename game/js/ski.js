@@ -146,6 +146,7 @@ function takeoff() {
   sk.swTake = sk.vel.x * Math.sin(sk.psi) + sk.vel.z * Math.cos(sk.psi) < -1;
   if (sk.sim) sk.sim.yawV = 0;
   sk.airL = null; sk.style = null; sk.throwT = 0;
+  const q = parkQuery(sk.pos.x, sk.pos.z); jlStart(q && q.o && q.o.T.kind === 'kick' ? 'kicker' : 'air');
 }
 // Redningen etter en skjev landing: du vakler og har et øyeblikk på å trykke riktig tast (den som retter deg opp).
 // Klarer du det, står du videre med færre poeng. Ellers går du i bakken. Gir tilbake false når det ble fall.
@@ -153,14 +154,14 @@ function saveStep(dt, I) {
   const V = sk.save;
   if (sk.crash > 0 || sk.rail) { sk.save = null; return true; }
   if (I[V.key]) {
-    sk.save = null; sk.wobble = 0.7; sfx('trick');
+    sk.save = null; sk.wobble = 0.7; sfx('trick'); jlQ('saved');
     sk.landTag = { txt: 'Saved it!', cls: 'good', until: U.uTime.value + 1.4 };
     if (V.award) addTrickPoints(...V.award); else flash('Saved it!', 'Close one', 1.2);
     return true;
   }
   // Et lite sprett etter nedslaget stopper ikke klokka lenge
   V.t -= sk.ground ? dt : dt * 0.5;
-  if (V.t <= 0) { sk.save = null; crash(V.fa ? (V.fa > 0 ? 'Fell backwards!' : 'Over the tips!') : 'Caught an edge on the landing!', 'Press the key in time to save it'); return false; }
+  if (V.t <= 0) { sk.save = null; jlQ('fall'); crash(V.fa ? (V.fa > 0 ? 'Fell backwards!' : 'Over the tips!') : 'Caught an edge on the landing!', 'Press the key in time to save it'); return false; }
   return true;
 }
 // Sjekker landingen etter triks i tre trinn: ren landing, sketchy landing (vakler, mister fart og poeng) eller fall.
@@ -180,6 +181,7 @@ function landTrick(vn = 0) {
   // redde landingen (se saveStep). Mye over er fall.
   const overF = ef / limF, overS = es / limS, over = Math.max(overF, overS);
   if (over > 1.25) {
+    jlQ('fall');
     if (overF >= overS) crash(wasOff ? 'Landed on your side!' : 'Landed on your head!', wasOff ? 'Finish the cork before you land' : 'Finish the rotation before you land');
     else crash('Landed sideways!', 'Finish the spin before you land');
     return false;
@@ -198,6 +200,10 @@ function landTrick(vn = 0) {
   // Switch-landing: twin-tips er laget for det, raceski har flat hale og graver seg ned
   const swBad = nh % 2 && sk.gear === 'ski' && (Gr.sw ?? 1) < 0.5;
   const clean = !save && !swBad && ef < ((wasOff ? 0.42 : 0.32) + E * 0.22) * LK && es < (0.3 + E * 0.2) * LK && vn > -11.5 - E * 2.5;
+  jlQ(save ? 'save' : clean ? 'clean' : 'sketchy');
+  // Simulering: den delen av skruen som ikke ble ferdig, står igjen i skiene. De lander litt på skrå og skrenser seg
+  // rette, i stedet for at kroppen vris på plass i nedslaget. Høyst 20 grader, så kantene ikke hugger seg fast.
+  if (simOn() && !save && Math.abs(spin) > 0.05) { const res = spin - Math.sign(spin) * nh * Math.PI; if (Math.abs(res) > 0.05) sk.psi += clamp(res * 0.6, -0.35, 0.35); }
   if (swBad && !save) flash('Race skis hate switch', 'The flat tail digs in. Park twin-tips land switch easily.', 1.2);
   if (!clean) { sk.wobble = save ? 1.3 : 0.9; sk.vel.multiplyScalar(save ? 0.72 : 0.8); sk.combo = null; flowSketchy(); if (air > 0.5) crowdReact('ooh'); }
   // Poengene: med en landing som må reddes, kommer de først når du har reddet den
@@ -497,7 +503,8 @@ function skiPhysics(dt) {
     if (p.y <= gh) {
       const n = nS(p.x, p.z), vn = v.x * n.x + v.y * n.y + v.z * n.z;
       p.y = gh; sk.ground = true;
-      if (vn < (sled ? -9 : -13 - 3 * trickE())) { crash(sled ? 'The sled flipped!' : 'Hard landing!', sled ? 'The sled can’t handle big jumps' : 'Bend your knees next time'); return; }
+      jlTouch(vn);
+      if (vn < (sled ? -9 : -13 - 3 * trickE())) { jlQ('fall'); crash(sled ? 'The sled flipped!' : 'Hard landing!', sled ? 'The sled can’t handle big jumps' : 'Bend your knees next time'); return; }
       if (sk.air > 0.25) { sfx('land', -vn); sk.landKick = -vn; }
       if (!landTrick(vn)) return;
       v.x -= vn * n.x; v.y -= vn * n.y; v.z -= vn * n.z;
@@ -569,6 +576,7 @@ function skiFrame(dt) {
   if (shoot) stepShoot(dt);
   const steps = Math.min(12, Math.ceil(dt * 120));
   if (!(sk.comp && sk.comp.done)) for (let i = 0; i < steps; i++) skiPhysics(dt / steps);
+  jlFrame();
   stepComp(dt); compFrame(dt); missionFrame(dt); flowFrame(dt);
   skiCam(dt, skiBody(dt)); rpRecord(dt); stepDrift(dt); stepTracks(dt); groomDriveStep(dt); frCam(dt); peopleFrame(dt);
   p2Frame(dt);
@@ -614,6 +622,8 @@ function skiBody(dt) {
   if (sk.loadOn && sk.ground) cT = Math.max(cT, 0.45 + 0.45 * sk.load);
   // Satsen: holder du en trikseknapp inn mot kanten, synker du sammen og lader
   if (sk.ground && !sk.ride) cT = Math.max(cT, 0.62 * Math.max(Math.abs(sk.setF || 0), Math.abs(sk.setS || 0)));
+  // Opp hoppkanten synker du sammen i overgangen (kroppen lades), og strekker deg ut i satsen på kanten (se airPose)
+  if (sk.ground && !sk.ride && !sk.rail && inPark && q.o.T.kind === 'kick' && sk.vel.y > 0.8) cT = Math.max(cT, 0.42 + 0.18 * smooth(0.8, 4, sk.vel.y));
   if (sk.jump) { const ph = sk.jump.phase; cT = ph === 'inrun' ? 1 : ph === 'flight' ? 0.15 : ph === 'gate' ? 0.4 : cT; SKP.tele = ph === 'out' && !sk.jump.fell && (sk.jump.teleGood || sk.jump.teleLate) && sk.jump.landT < 1.6 ? 1 : 0; if (SKP.tele) cT = 0.6; }
   if (sk.crash > 0) cT = sk.soft ? 0.85 : 0.5;
   if (sk.getUp > 0) cT = 0.55 + 0.45 * smooth(0, 1, sk.getUp);
@@ -687,7 +697,7 @@ function skiBody(dt) {
     const d = Math.sign(sk.spinV), a = Math.abs(sk.spin), rem = Math.ceil(a / Math.PI - 0.03) * Math.PI - a;
     P.bLook = lerp(P.bLook || 0, d * Math.min(rem, 0.95), 1 - Math.exp(-12 * dt)); SKP.look = P.bLook; SKP.twist = clamp(sk.spinV / 6 * 0.6, -0.8, 0.8);
   } else P.bLook = 0;
-  const cAb = P.c + (sk.ground && !sk.ride ? P.ab || 0 : 0);
+  const cAb = Math.min(1.15, P.c + (sk.ground && !sk.ride ? P.ab || 0 : 0));
   if (sk.rail && sk.railS) SKP.twist = clamp((SKP.twist || 0) - ((sk.railS.rotT || 0) - (sk.railS.rot || 0)) * 1.1, -1.4, 1.4);
   poseSkier(pp >= 0 ? cAb + poleCrouch(pp) * (sk.tech === 'skate' ? 0.35 : 1) : cAb, P.plough, P.edge, plant, sit, pp);
   for (let i = 0; i < 2; i++) bendSki(SKP.ski[i], P.flex * (1 + (i ? 1 : -1) * clamp(P.ang, -1, 1) * 0.35));

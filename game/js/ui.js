@@ -972,6 +972,7 @@ function showSettings() {
       <label class="toggle big"><select id="set-sens" aria-label="Rotation speed in the air">${[[0.75, 'Calm'], [1, 'Normal'], [1.3, 'Fast']].map(([v, n]) => `<option value="${v}"${(st.trickSens || 1) === v ? ' selected' : ''}>${n}</option>`).join('')}</select><span><b>Rotation speed in the air</b><br><small>How fast flips, spins and corks rotate while you hold the key. Choose calm if the tricks spin too fast.</small></span></label>
       <label class="toggle big"><input type="checkbox" id="set-rpbtn" ${rpBtnOn ? 'checked' : ''}><span><b>Offer replays</b><br><small>After a crash or a big trick a Replay button shows for a few seconds. Tap ✕ to close it. Turn it off here; V still plays the replay.</small></span></label>
       <label class="toggle big"><input type="checkbox" id="set-fps" ${FPS.on ? 'checked' : ''}><span><b>Show FPS</b><br><small>Frames per second in the corner, with time per frame, draw calls and triangles. Handy for picking the graphics level.</small></span></label>
+      <label class="toggle big"><input type="checkbox" id="set-jlog" ${JL.on ? 'checked' : ''}><span><b>Show jump data</b><br><small>Air time, rotation speed and landing for the last jump, with a button that copies the log.</small></span></label>
       <label class="toggle big"><input type="checkbox" id="set-pace" ${PACE.on ? 'checked' : ''}><span><b>Even frame rate</b><br><small>When the machine can’t keep up with the screen, every picture stays up equally long (for example 20 or 30 a second). Motion looks smoother.</small></span></label>
       <label class="toggle big"><input type="checkbox" id="set-help" ${sk.helpOff ? '' : 'checked'}><span><b>Show the keys on skis</b><br><small>The list in the corner that shows how to control. You can also hide it with H while skiing.</small></span></label>
       <div class="btnrow"><button class="btn" data-m="avatar">Make your own skier</button></div>
@@ -989,7 +990,7 @@ function showSettings() {
     if ($('set-music').checked !== musicOn) setMusic($('set-music').checked);
     if ($('set-help').checked === sk.helpOff) setHelp($('set-help').checked);
     setGfx($('set-gfx').value); setPhys($('set-phys').value); setTrickMode($('set-tricks').value);
-    setRpBtn($('set-rpbtn').checked); setFps($('set-fps').checked); if ($('set-pace').checked !== PACE.on) setPace($('set-pace').checked); setSkiType($('set-skis').value); st.summer = sum; setSound(snd); st.trickSens = parseFloat($('set-sens').value) || 1;
+    setRpBtn($('set-rpbtn').checked); setFps($('set-fps').checked); jlSet($('set-jlog').checked); if ($('set-pace').checked !== PACE.on) setPace($('set-pace').checked); setSkiType($('set-skis').value); st.summer = sum; setSound(snd); st.trickSens = parseFloat($('set-sens').value) || 1;
     if (fp !== (sk.cam === 'first')) setCam(fp ? 'first' : 'close', true);
     saveLocal(); renderPanel();
     if (m === 'avatar') showAvatar();
@@ -1217,7 +1218,8 @@ function paceSkip(now) {
 function frame(now) {
   if (paceSkip(now)) { requestAnimationFrame(frame); return; }
   const fT0 = performance.now(); if (FPS.on) { if (!FPS.init) { FPS.init = true; setFps(true); } renderer.info.reset(); }
-  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  const dt = Math.min(0.1, (now - lastT) / 1000); JL.raw = (now - lastT) / 1000; lastT = now;
+  if (JL.on && !JL.init) { JL.init = true; jlSet(true); }
   U.uTime.value += dt;
   if (G.today && !G.paused) {
     if (mode === 'ski') stepSim(dt / 60);

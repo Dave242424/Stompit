@@ -821,6 +821,15 @@ input[type=range]{accent-color:var(--acc);height:20px}
 #fps{bottom:calc(84px + var(--sab))}
 /* På ski står måleren til høyre under minikartet, så den ikke dekker tastehjelpen */
 #app:has(#skihud:not([hidden])) #fps{left:auto;right:max(14px,calc(var(--sar) + 14px));bottom:auto;top:calc(392px + var(--sat))}
+/* Hoppdata: til høyre under minikartet (under FPS-måleren når den er på), bare på ski */
+#jlog{display:none}
+#app:has(#skihud:not([hidden])) #jlog:not([hidden]){display:flex;flex-direction:column;gap:2px;position:fixed;right:max(14px,calc(var(--sar) + 14px));top:calc(392px + var(--sat));z-index:60;width:min(300px,calc(100vw - 28px));box-sizing:border-box;background:rgba(6,12,20,.62);color:#fff;border-radius:6px;padding:7px 10px;font:500 11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#app:has(#skihud:not([hidden])) #fps:not([hidden]) ~ #jlog{top:calc(484px + var(--sat))}
+#jlog b{color:#5BE3A0;font-weight:700}
+#jl-live{color:#8FD3FF}
+#jl-live:empty{display:none}
+#jlog button{margin-top:4px;align-self:flex-start;font:inherit;font-weight:600;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:4px;padding:3px 8px;cursor:pointer}
+#jlog button:hover{background:rgba(255,255,255,.2)}
 
 /* ---------- Mellomstore skjermer ---------- */
 @media (max-width:1280px){#topbar .brand .bt small{display:none} #topbar .chip.av.opt{display:none}}

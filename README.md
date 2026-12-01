@@ -21,7 +21,7 @@ Spillet må serveres over http og ikke åpnes som fil, fordi kartene (`maps/`), 
 
 | Mappe / fil | Innhold |
 |---|---|
-| `game/js/*.js` | All spillkode, 80 filer. De limes sammen i rekkefølgen i `game/order.txt`, i ett felles globalt skop: funksjoner og `const` på toppnivå er synlige for alle filene. |
+| `game/js/*.js` | All spillkode, 81 filer. De limes sammen i rekkefølgen i `game/order.txt`, i ett felles globalt skop: funksjoner og `const` på toppnivå er synlige for alle filene. |
 | `game/head.html`, `game/body.html`, `game/style.css` | HTML-skallet, HUD-en og all CSS. |
 | `data/embedded.html` | Innebygde data for regionene (terreng og skog, base64). |
 | `maps/*.json` | Kart for de ekte verdensregionene (lastes ved behov). |
@@ -43,7 +43,8 @@ Spillet må serveres over http og ikke åpnes som fil, fordi kartene (`maps/`), 
 - `ski.js`: skifysikk, landing og fall, kamera og kroppsstilling. Hvert bilde går gjennom `skiFrame`.
 - `physics.js`: svingene, simuleringen og triksene i lufta (`airRot`, `airRotHelp`).
 - `tricks.js`: lading, pop, press og butter.
-- `park.js`: parkelementer (hopp, rails, rollers og halfpipe), railfysikk og trikspoeng.
+- `jumplog.js`: hopploggen. Måler hvert hopp (lufttid, rotasjonsfart, når rotasjonen er ferdig, nedslaget og hakk i bildetakten). Panelet slås på med «Show jump data» i innstillingene, og knappen kopierer loggen. Testene leser `JL.last`.
+- `park.js`: parkelementer (hopp, rails, rollers og halfpipe), railfysikk og trikspoeng. På railen gir A/D switch-ups, holdt A/D snurrer videre (spin), Shift + W/S med A/D er butter, og A/D eller W/S mens du lader med Space gir skru eller salto av.
 - `jibs.js`: hvordan rails og bokser ser ut, og snøen i parken.
 - `lotta.js`: Lotta, hinderet i løypene på fjellet (ramler du på henne, faller du; tett forbi eller over gir flow).
 - `flow.js`: flow-komboen (kjede, ganger, hype og Send it) og HUD-en for den.
@@ -83,9 +84,9 @@ Scenariene er:
 | `boot` | Oppstart. |
 | `mountain` | Stomp Mountain. |
 | `kart3d` | 3D-kartet: nettet, tegningen, klikk, zoom, snu og byttet til det flate kartet. |
-| `tricks`, `tricks_mid`, `tricks_real` | Triks på alle tre hjelpenivåene. |
+| `tricks`, `tricks_mid`, `tricks_real` | Triks på alle tre hjelpenivåene. Med hjelp skal rotasjonen gå fort nok (hopploggen) og være ferdig før landingen. |
 | `flow` | Flow-komboen og at snøen er lik hver gang. |
-| `rails` | Pop og triks av rails. |
+| `rails` | Pop og triks av rails, spin på railen og skru av railen mens du lader. |
 | `poles` | Stavfysikken. |
 | `skier` | Skiløperen fra Blender: skjelettet følger kroppen i alle stillinger. |
 | `lyd` | Lydene. |

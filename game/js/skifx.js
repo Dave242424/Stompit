@@ -545,8 +545,10 @@ function skierStyle(dt, sp) {
   // Landingen tas opp i beina: en fjær med demping. Farten rett inn i bakken avgjør hvor dypt du synker (en landing
   // på flatt slår hardere enn en i et bratt unnarenn), og kroppen fjærer litt opp igjen etterpå før den finner ro.
   P.ab = P.ab || 0; P.abV = P.abV || 0;
-  if (sk.landKick) { const k = Math.min(sk.landKick, 16); P.camKick = (P.camKick || 0) + k; P.flexV += Math.min(k, 14) * 0.07; P.abV += k * 0.6; sk.landKick = 0; }
-  P.abV += (-P.ab * 90 - P.abV * 10.5) * dt; P.ab = clamp(P.ab + P.abV * dt, sk.rail ? -0.16 : -0.08, 0.6);
+  // Mykere fjær enn før (stivhet 45, nesten kritisk demping): et hardt nedslag tar kroppen dypt ned i en halv
+  // sekund, et lite et knapt merkes. Som en ekte landing, der knærne tar imot og kroppen reiser seg rolig igjen.
+  if (sk.landKick) { const k = Math.min(sk.landKick, 16); P.camKick = (P.camKick || 0) + k; P.flexV += Math.min(k, 14) * 0.07; P.abV += k * 0.85; sk.landKick = 0; }
+  P.abV += (-P.ab * 45 - P.abV * 10) * dt; P.ab = clamp(P.ab + P.abV * dt, sk.rail ? -0.16 : -0.08, 0.7);
   if (!sk.ground) P.ab = P.abV = 0;
   P.flexV += ((fT - P.flex) * 170 - P.flexV * 11) * dt; P.flex = clamp(P.flex + P.flexV * dt, -0.02, 0.075);
 }
@@ -703,7 +705,8 @@ function airTarget(o) {
   p.lean = lerp(0.42, 0.54, tk); p.curl = lerp(0.12, 0.32, tk); p.hipY = lerp(0.85, 0.84, tk); p.hipZ = lerp(-0.07, -0.09, tk);
   p.th0 = p.th1 = lerp(1.05, 1.65, tk); p.kn0 = p.kn1 = p.th0 + BOOT_LEAN + lerp(-0.08, 0.05, tk); p.ab0 = p.ab1 = lerp(0.03, 0.07, tk);
   // Overkroppen leder skruen, hodet ser dit du skal
-  p.tw = o.spinK * 0.32; p.spot = o.spot != null ? o.spot : o.spinK * 0.6; p.nod = o.nod || 0;
+  // Skuldrene leder skruen tydelig (rundt 30 grader foran hofta i full fart), og hofta og skiene følger etter
+  p.tw = o.spinK * 0.5; p.spot = o.spot != null ? o.spot : o.spinK * 0.6; p.nod = o.nod || 0;
   // Ingen holder beina helt likt: det ene kneet litt mer bøyd og litt mer ut, forskjellig fra hopp til hopp
   const as = (o.asym || 0) * (1 - 0.5 * tk);
   p.th0 += 0.08 * as; p.th1 -= 0.06 * as; p.kn0 += 0.06 * as; p.kn1 -= 0.03 * as; p.ab0 += 0.03 * Math.max(0, as); p.ab1 += 0.03 * Math.max(0, -as); p.yaw0 += 0.05 * as; p.yaw1 -= 0.03 * as;
@@ -766,7 +769,9 @@ function airPose(dt, inAir) {
   // Kastet: den første tredjedelen av et sekund etter en sats strekker kroppen seg og armene kastes med rotasjonen
   // (opp og bak i en backflip, ned og fram i en frontflip), før den trekker seg sammen. Hodet leder: bakover i en
   // backflip for å finne landingen, ned mot brystet i en frontflip.
-  const thr = inAir && AL && AL.set ? AL.set * (1 - smooth(0.04, 0.36, sk.air)) : 0, fdir = AL && Math.abs(AL.f) > 0.3 ? Math.sign(AL.f) : 0, sdir = AL && Math.abs(AL.s) > 0.3 ? Math.sign(AL.s) : 0;
+  // Uten triks strekker kroppen seg også litt i satsen (beina skyver fra, armene fram), så hoppet har et fraspark
+  const pop = inAir ? 0.5 * (1 - smooth(0.04, 0.3, sk.air)) : 0;
+  const thr = Math.max(pop, inAir && AL && AL.set ? AL.set * (1 - smooth(0.04, 0.36, sk.air)) : 0), fdir = AL && Math.abs(AL.f) > 0.3 ? Math.sign(AL.f) : 0, sdir = AL && Math.abs(AL.s) > 0.3 ? Math.sign(AL.s) : 0;
   A.thr = thr; A.fdir = fdir; A.sdir = sdir;
   const tkE = A.tk * (1 - 0.75 * thr);
   const flipK = inAir ? clamp(sk.flipV / 5.5, -1, 1) * land : 0;
@@ -826,6 +831,8 @@ function airPose(dt, inAir) {
     const s = i ? -1 : 1, H = W.W[i];
     // Klar-stilling: albuene litt ut og hendene foran hoftene, litt bredere enn kroppen
     H.copy(W.S[i]).addScaledVector(W.X, s * lerp(0.1, -0.02, tk) + s * 0.3 * ao).addScaledVector(W.Du, lerp(-0.3, -0.28, tk) + 0.14 * ao).addScaledVector(W.F, lerp(0.4, 0.35, tk) - 0.1 * ao);
+    // I skruen: armene legges rundt kroppen i rotasjonsretningen (den ytre armen over brystet), tett inntil
+    if (spinK) H.addScaledVector(W.X, spinK * 0.2).addScaledVector(W.F, -Math.abs(spinK) * 0.06);
     // Kastet: armene opp og bak (backflip), ned og fram (frontflip), og rundt med skruen
     if (A.thr > 0.01) {
       W.t.copy(W.S[i]).addScaledVector(W.X, s * 0.2 + A.sdir * -0.22).addScaledVector(W.Du, A.fdir > 0 ? 0.42 : A.fdir < 0 ? -0.34 : 0.05).addScaledVector(W.F, A.fdir > 0 ? -0.06 : A.fdir < 0 ? 0.4 : 0.3 - s * A.sdir * 0.16);

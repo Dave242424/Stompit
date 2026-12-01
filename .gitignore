@@ -16,3 +16,6 @@ __pycache__/
 
 # Zip-kopiene av hele prosjektet (innholdet ligger allerede i repoet)
 stomp-it-v*.zip
+
+# Videoklipp av ekte skikjøring, bare til å måle fysikken (store filer, kan vise folk)
+klipp/
