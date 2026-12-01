@@ -826,6 +826,15 @@ input[type=range]{accent-color:var(--acc);height:20px}
 #fps{bottom:calc(84px + var(--sab))}
 /* På ski står måleren til høyre under minikartet, så den ikke dekker tastehjelpen */
 #app:has(#skihud:not([hidden])) #fps{left:auto;right:max(14px,calc(var(--sar) + 14px));bottom:auto;top:calc(392px + var(--sat))}
+/* Hoppdata: til høyre under minikartet (under FPS-måleren når den er på), bare på ski */
+#jlog{display:none}
+#app:has(#skihud:not([hidden])) #jlog:not([hidden]){display:flex;flex-direction:column;gap:2px;position:fixed;right:max(14px,calc(var(--sar) + 14px));top:calc(392px + var(--sat));z-index:60;width:min(300px,calc(100vw - 28px));box-sizing:border-box;background:rgba(6,12,20,.62);color:#fff;border-radius:6px;padding:7px 10px;font:500 11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#app:has(#skihud:not([hidden])) #fps:not([hidden]) ~ #jlog{top:calc(484px + var(--sat))}
+#jlog b{color:#5BE3A0;font-weight:700}
+#jl-live{color:#8FD3FF}
+#jl-live:empty{display:none}
+#jlog button{margin-top:4px;align-self:flex-start;font:inherit;font-weight:600;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:4px;padding:3px 8px;cursor:pointer}
+#jlog button:hover{background:rgba(255,255,255,.2)}
 
 /* ---------- Mellomstore skjermer ---------- */
 @media (max-width:1280px){#topbar .brand .bt small{display:none} #topbar .chip.av.opt{display:none}}
@@ -1580,6 +1589,7 @@ body.streetcam #labels{opacity:0;pointer-events:none;transition:opacity .3s}
   <div id="infomenu" class="infomenu" hidden role="menu" aria-label="Info views"></div>
   <div id="leftcol"><section id="infolegend" class="infolegend" hidden aria-label="Info view"></section><section id="goalcard" class="goalcard" hidden aria-label="Goals"></section><div id="toasts" aria-live="polite"></div></div>
   <div id="fps" class="num" hidden aria-hidden="true"></div>
+  <div id="jlog" class="num" hidden></div>
 
   <div id="skihud" hidden>
     <div class="clock num" id="sk-clock">10:00</div>
@@ -7515,6 +7525,7 @@ function takeoff() {
   sk.swTake = sk.vel.x * Math.sin(sk.psi) + sk.vel.z * Math.cos(sk.psi) < -1;
   if (sk.sim) sk.sim.yawV = 0;
   sk.airL = null; sk.style = null; sk.throwT = 0;
+  const q = parkQuery(sk.pos.x, sk.pos.z); jlStart(q && q.o && q.o.T.kind === 'kick' ? 'kicker' : 'air');
 }
 // Redningen etter en skjev landing: du vakler og har et øyeblikk på å trykke riktig tast (den som retter deg opp).
 // Klarer du det, står du videre med færre poeng. Ellers går du i bakken. Gir tilbake false når det ble fall.
@@ -7522,14 +7533,14 @@ function saveStep(dt, I) {
   const V = sk.save;
   if (sk.crash > 0 || sk.rail) { sk.save = null; return true; }
   if (I[V.key]) {
-    sk.save = null; sk.wobble = 0.7; sfx('trick');
+    sk.save = null; sk.wobble = 0.7; sfx('trick'); jlQ('saved');
     sk.landTag = { txt: 'Saved it!', cls: 'good', until: U.uTime.value + 1.4 };
     if (V.award) addTrickPoints(...V.award); else flash('Saved it!', 'Close one', 1.2);
     return true;
   }
   // Et lite sprett etter nedslaget stopper ikke klokka lenge
   V.t -= sk.ground ? dt : dt * 0.5;
-  if (V.t <= 0) { sk.save = null; crash(V.fa ? (V.fa > 0 ? 'Fell backwards!' : 'Over the tips!') : 'Caught an edge on the landing!', 'Press the key in time to save it'); return false; }
+  if (V.t <= 0) { sk.save = null; jlQ('fall'); crash(V.fa ? (V.fa > 0 ? 'Fell backwards!' : 'Over the tips!') : 'Caught an edge on the landing!', 'Press the key in time to save it'); return false; }
   return true;
 }
 // Sjekker landingen etter triks i tre trinn: ren landing, sketchy landing (vakler, mister fart og poeng) eller fall.
@@ -7549,6 +7560,7 @@ function landTrick(vn = 0) {
   // redde landingen (se saveStep). Mye over er fall.
   const overF = ef / limF, overS = es / limS, over = Math.max(overF, overS);
   if (over > 1.25) {
+    jlQ('fall');
     if (overF >= overS) crash(wasOff ? 'Landed on your side!' : 'Landed on your head!', wasOff ? 'Finish the cork before you land' : 'Finish the rotation before you land');
     else crash('Landed sideways!', 'Finish the spin before you land');
     return false;
@@ -7567,6 +7579,10 @@ function landTrick(vn = 0) {
   // Switch-landing: twin-tips er laget for det, raceski har flat hale og graver seg ned
   const swBad = nh % 2 && sk.gear === 'ski' && (Gr.sw ?? 1) < 0.5;
   const clean = !save && !swBad && ef < ((wasOff ? 0.42 : 0.32) + E * 0.22) * LK && es < (0.3 + E * 0.2) * LK && vn > -11.5 - E * 2.5;
+  jlQ(save ? 'save' : clean ? 'clean' : 'sketchy');
+  // Simulering: den delen av skruen som ikke ble ferdig, står igjen i skiene. De lander litt på skrå og skrenser seg
+  // rette, i stedet for at kroppen vris på plass i nedslaget. Høyst 20 grader, så kantene ikke hugger seg fast.
+  if (simOn() && !save && Math.abs(spin) > 0.05) { const res = spin - Math.sign(spin) * nh * Math.PI; if (Math.abs(res) > 0.05) sk.psi += clamp(res * 0.6, -0.35, 0.35); }
   if (swBad && !save) flash('Race skis hate switch', 'The flat tail digs in. Park twin-tips land switch easily.', 1.2);
   if (!clean) { sk.wobble = save ? 1.3 : 0.9; sk.vel.multiplyScalar(save ? 0.72 : 0.8); sk.combo = null; flowSketchy(); if (air > 0.5) crowdReact('ooh'); }
   // Poengene: med en landing som må reddes, kommer de først når du har reddet den
@@ -7866,7 +7882,8 @@ function skiPhysics(dt) {
     if (p.y <= gh) {
       const n = nS(p.x, p.z), vn = v.x * n.x + v.y * n.y + v.z * n.z;
       p.y = gh; sk.ground = true;
-      if (vn < (sled ? -9 : -13 - 3 * trickE())) { crash(sled ? 'The sled flipped!' : 'Hard landing!', sled ? 'The sled can’t handle big jumps' : 'Bend your knees next time'); return; }
+      jlTouch(vn);
+      if (vn < (sled ? -9 : -13 - 3 * trickE())) { jlQ('fall'); crash(sled ? 'The sled flipped!' : 'Hard landing!', sled ? 'The sled can’t handle big jumps' : 'Bend your knees next time'); return; }
       if (sk.air > 0.25) { sfx('land', -vn); sk.landKick = -vn; }
       if (!landTrick(vn)) return;
       v.x -= vn * n.x; v.y -= vn * n.y; v.z -= vn * n.z;
@@ -7938,6 +7955,7 @@ function skiFrame(dt) {
   if (shoot) stepShoot(dt);
   const steps = Math.min(12, Math.ceil(dt * 120));
   if (!(sk.comp && sk.comp.done)) for (let i = 0; i < steps; i++) skiPhysics(dt / steps);
+  jlFrame();
   stepComp(dt); compFrame(dt); missionFrame(dt); flowFrame(dt);
   skiCam(dt, skiBody(dt)); rpRecord(dt); stepDrift(dt); stepTracks(dt); groomDriveStep(dt); frCam(dt); peopleFrame(dt);
   p2Frame(dt);
@@ -7983,6 +8001,8 @@ function skiBody(dt) {
   if (sk.loadOn && sk.ground) cT = Math.max(cT, 0.45 + 0.45 * sk.load);
   // Satsen: holder du en trikseknapp inn mot kanten, synker du sammen og lader
   if (sk.ground && !sk.ride) cT = Math.max(cT, 0.62 * Math.max(Math.abs(sk.setF || 0), Math.abs(sk.setS || 0)));
+  // Opp hoppkanten synker du sammen i overgangen (kroppen lades), og strekker deg ut i satsen på kanten (se airPose)
+  if (sk.ground && !sk.ride && !sk.rail && inPark && q.o.T.kind === 'kick' && sk.vel.y > 0.8) cT = Math.max(cT, 0.42 + 0.18 * smooth(0.8, 4, sk.vel.y));
   if (sk.jump) { const ph = sk.jump.phase; cT = ph === 'inrun' ? 1 : ph === 'flight' ? 0.15 : ph === 'gate' ? 0.4 : cT; SKP.tele = ph === 'out' && !sk.jump.fell && (sk.jump.teleGood || sk.jump.teleLate) && sk.jump.landT < 1.6 ? 1 : 0; if (SKP.tele) cT = 0.6; }
   if (sk.crash > 0) cT = sk.soft ? 0.85 : 0.5;
   if (sk.getUp > 0) cT = 0.55 + 0.45 * smooth(0, 1, sk.getUp);
@@ -8056,7 +8076,7 @@ function skiBody(dt) {
     const d = Math.sign(sk.spinV), a = Math.abs(sk.spin), rem = Math.ceil(a / Math.PI - 0.03) * Math.PI - a;
     P.bLook = lerp(P.bLook || 0, d * Math.min(rem, 0.95), 1 - Math.exp(-12 * dt)); SKP.look = P.bLook; SKP.twist = clamp(sk.spinV / 6 * 0.6, -0.8, 0.8);
   } else P.bLook = 0;
-  const cAb = P.c + (sk.ground && !sk.ride ? P.ab || 0 : 0);
+  const cAb = Math.min(1.15, P.c + (sk.ground && !sk.ride ? P.ab || 0 : 0));
   if (sk.rail && sk.railS) SKP.twist = clamp((SKP.twist || 0) - ((sk.railS.rotT || 0) - (sk.railS.rot || 0)) * 1.1, -1.4, 1.4);
   poseSkier(pp >= 0 ? cAb + poleCrouch(pp) * (sk.tech === 'skate' ? 0.35 : 1) : cAb, P.plough, P.edge, plant, sit, pp);
   for (let i = 0; i < 2; i++) bendSki(SKP.ski[i], P.flex * (1 + (i ? 1 : -1) * clamp(P.ang, -1, 1) * 0.35));
@@ -8370,9 +8390,12 @@ function airStart(load = 0) {
 // og én til for hver 0,3 s. Slipper du, roterer kroppen akkurat dit med jevn fart fordelt over lufttida, og er ferdig litt før
 // landingen (den glir mykt inn de siste gradene og ser etter landingen). Trikset kan bare lades så langt du rekker: farten er
 // mellom en rolig, stilig rotasjon (min) og den raskeste kroppen klarer sammentrukket (max). Skråskruer har minst 360 i skru.
-const ROT = { sStep: 0.15, fStep: 0.3, sMin: 4.2, sMax: 10, fMin: 3.6, fMax: 7.5, margin: 0.14, sNat: 6, fNat: 5, ease: 60 };
+// Ekte skikjørere roterer fort (en 360 tar under et sekund) og er ferdige i god tid: de siste tidelene åpner kroppen seg
+// og ser ned mot landingen. Derfor er laveste fart en rolig, åpen rotasjon (360 og 290 grader i sekundet), ikke sakte
+// film over hele lufttida, og jo større hopp, jo tidligere er kroppen ferdig (margin + land ganger hvor stort hoppet er).
+const ROT = { sStep: 0.15, fStep: 0.3, sMin: 6.3, sMax: 10, fMin: 5, fMax: 7.5, margin: 0.14, land: 0.12, sNat: 6, fNat: 5, ease: 60 };
 function airRotHelp(dt, fk, st2, A, S, H, tl, late) {
-  const T = Math.max(0.05, tl - ROT.margin), can = !late && sk.air < H.win && tl > 0.3;
+  const T = Math.max(0.05, tl - ROT.margin - ROT.land * smooth(0.6, 2.2, sk.air + tl)), can = !late && sk.air < H.win && tl > 0.3;
   const sMax = ROT.sMax * S, fMax = ROT.fMax * S * (sk.off ? 0.8 : 1);
   // Lading: n er antall halve skruer (eller hele salti) med fortegn for retningen
   const charge = (on, dir, nk, hk, stepT, per, vmax, cur) => {
@@ -8404,7 +8427,8 @@ function airRotHelp(dt, fk, st2, A, S, H, tl, late) {
     v = Math.min(v, Math.sqrt(2 * ROT.ease * left) + 0.6, left / dt);
     return d * v;
   };
-  const vs = drive(A.ns, Math.PI, sk.spin, ROT.sMin, sMax), vf = drive(A.nf, TAU, sk.flip, ROT.fMin, fMax);
+  // Rolig rotasjon (Calm i innstillingene) senker også laveste fart, og den er aldri over den høyeste
+  const sK = Math.min(1, S), vs = drive(A.ns, Math.PI, sk.spin, Math.min(ROT.sMin * sK, sMax), sMax), vf = drive(A.nf, TAU, sk.flip, Math.min(ROT.fMin * sK, fMax), fMax);
   const k = 1 - Math.exp(-14 * dt);
   A.vs = lerp(A.vs || 0, vs, k); A.vf = lerp(A.vf || 0, vf, k);
   // Ingen overskyting: aldri forbi målet
@@ -9020,8 +9044,10 @@ function skierStyle(dt, sp) {
   // Landingen tas opp i beina: en fjær med demping. Farten rett inn i bakken avgjør hvor dypt du synker (en landing
   // på flatt slår hardere enn en i et bratt unnarenn), og kroppen fjærer litt opp igjen etterpå før den finner ro.
   P.ab = P.ab || 0; P.abV = P.abV || 0;
-  if (sk.landKick) { const k = Math.min(sk.landKick, 16); P.camKick = (P.camKick || 0) + k; P.flexV += Math.min(k, 14) * 0.07; P.abV += k * 0.6; sk.landKick = 0; }
-  P.abV += (-P.ab * 90 - P.abV * 10.5) * dt; P.ab = clamp(P.ab + P.abV * dt, sk.rail ? -0.16 : -0.08, 0.6);
+  // Mykere fjær enn før (stivhet 45, nesten kritisk demping): et hardt nedslag tar kroppen dypt ned i en halv
+  // sekund, et lite et knapt merkes. Som en ekte landing, der knærne tar imot og kroppen reiser seg rolig igjen.
+  if (sk.landKick) { const k = Math.min(sk.landKick, 16); P.camKick = (P.camKick || 0) + k; P.flexV += Math.min(k, 14) * 0.07; P.abV += k * 0.85; sk.landKick = 0; }
+  P.abV += (-P.ab * 45 - P.abV * 10) * dt; P.ab = clamp(P.ab + P.abV * dt, sk.rail ? -0.16 : -0.08, 0.7);
   if (!sk.ground) P.ab = P.abV = 0;
   P.flexV += ((fT - P.flex) * 170 - P.flexV * 11) * dt; P.flex = clamp(P.flex + P.flexV * dt, -0.02, 0.075);
 }
@@ -9178,7 +9204,8 @@ function airTarget(o) {
   p.lean = lerp(0.42, 0.54, tk); p.curl = lerp(0.12, 0.32, tk); p.hipY = lerp(0.85, 0.84, tk); p.hipZ = lerp(-0.07, -0.09, tk);
   p.th0 = p.th1 = lerp(1.05, 1.65, tk); p.kn0 = p.kn1 = p.th0 + BOOT_LEAN + lerp(-0.08, 0.05, tk); p.ab0 = p.ab1 = lerp(0.03, 0.07, tk);
   // Overkroppen leder skruen, hodet ser dit du skal
-  p.tw = o.spinK * 0.32; p.spot = o.spot != null ? o.spot : o.spinK * 0.6; p.nod = o.nod || 0;
+  // Skuldrene leder skruen tydelig (rundt 30 grader foran hofta i full fart), og hofta og skiene følger etter
+  p.tw = o.spinK * 0.5; p.spot = o.spot != null ? o.spot : o.spinK * 0.6; p.nod = o.nod || 0;
   // Ingen holder beina helt likt: det ene kneet litt mer bøyd og litt mer ut, forskjellig fra hopp til hopp
   const as = (o.asym || 0) * (1 - 0.5 * tk);
   p.th0 += 0.08 * as; p.th1 -= 0.06 * as; p.kn0 += 0.06 * as; p.kn1 -= 0.03 * as; p.ab0 += 0.03 * Math.max(0, as); p.ab1 += 0.03 * Math.max(0, -as); p.yaw0 += 0.05 * as; p.yaw1 -= 0.03 * as;
@@ -9241,7 +9268,9 @@ function airPose(dt, inAir) {
   // Kastet: den første tredjedelen av et sekund etter en sats strekker kroppen seg og armene kastes med rotasjonen
   // (opp og bak i en backflip, ned og fram i en frontflip), før den trekker seg sammen. Hodet leder: bakover i en
   // backflip for å finne landingen, ned mot brystet i en frontflip.
-  const thr = inAir && AL && AL.set ? AL.set * (1 - smooth(0.04, 0.36, sk.air)) : 0, fdir = AL && Math.abs(AL.f) > 0.3 ? Math.sign(AL.f) : 0, sdir = AL && Math.abs(AL.s) > 0.3 ? Math.sign(AL.s) : 0;
+  // Uten triks strekker kroppen seg også litt i satsen (beina skyver fra, armene fram), så hoppet har et fraspark
+  const pop = inAir ? 0.5 * (1 - smooth(0.04, 0.3, sk.air)) : 0;
+  const thr = Math.max(pop, inAir && AL && AL.set ? AL.set * (1 - smooth(0.04, 0.36, sk.air)) : 0), fdir = AL && Math.abs(AL.f) > 0.3 ? Math.sign(AL.f) : 0, sdir = AL && Math.abs(AL.s) > 0.3 ? Math.sign(AL.s) : 0;
   A.thr = thr; A.fdir = fdir; A.sdir = sdir;
   const tkE = A.tk * (1 - 0.75 * thr);
   const flipK = inAir ? clamp(sk.flipV / 5.5, -1, 1) * land : 0;
@@ -9301,6 +9330,8 @@ function airPose(dt, inAir) {
     const s = i ? -1 : 1, H = W.W[i];
     // Klar-stilling: albuene litt ut og hendene foran hoftene, litt bredere enn kroppen
     H.copy(W.S[i]).addScaledVector(W.X, s * lerp(0.1, -0.02, tk) + s * 0.3 * ao).addScaledVector(W.Du, lerp(-0.3, -0.28, tk) + 0.14 * ao).addScaledVector(W.F, lerp(0.4, 0.35, tk) - 0.1 * ao);
+    // I skruen: armene legges rundt kroppen i rotasjonsretningen (den ytre armen over brystet), tett inntil
+    if (spinK) H.addScaledVector(W.X, spinK * 0.2).addScaledVector(W.F, -Math.abs(spinK) * 0.06);
     // Kastet: armene opp og bak (backflip), ned og fram (frontflip), og rundt med skruen
     if (A.thr > 0.01) {
       W.t.copy(W.S[i]).addScaledVector(W.X, s * 0.2 + A.sdir * -0.22).addScaledVector(W.Du, A.fdir > 0 ? 0.42 : A.fdir < 0 ? -0.34 : 0.05).addScaledVector(W.F, A.fdir > 0 ? -0.06 : A.fdir < 0 ? 0.4 : 0.3 - s * A.sdir * 0.16);
@@ -11231,6 +11262,93 @@ function pressEnd(S) {
   let name = halves ? `${end} butter ${halves * 180}` : `${end} press`, pts = halves ? 60 + halves * 130 + S.t * 30 : 25 + S.t * 50;
   if (S.pad) { pts *= 1.5; name += ' on the butter pad'; }
   addTrickPoints(Math.round(pts), name + (S.t >= 1 ? ` ${S.t.toFixed(1)} s` : '') + '!', 'butter');
+}
+
+/* ---------- Hopploggen ---------- */
+// Måler hvert hopp: lufttid, rotasjon (hvor fort og når den er ferdig), hvor hardt du lander og hakk i bildetakten.
+// Tallene samles alltid (det koster nesten ingenting), og testene leser dem. Panelet slås på i innstillingene
+// (Show jump data), og knappen kopierer loggen som tekst, så den kan limes inn og sammenlignes med ekte hopp.
+const JL_KEY = 'stomp-jumplog', JL_MAX = 30;
+const JL = { on: (() => { try { return localStorage.getItem(JL_KEY) === 'on'; } catch (e) { return false; } })(), cur: null, list: [], raw: 0, n: 0, liveT: 0, last: null };
+const R2D = 180 / Math.PI;
+function jlSet(on) {
+  JL.on = !!on; try { localStorage.setItem(JL_KEY, on ? 'on' : 'off'); } catch (e) { /* valgfritt */ }
+  const el = $('jlog'); if (el) el.hidden = !JL.on;
+  if (JL.on) jlShow();
+}
+// Et nytt hopp: fra bakken, fra en hoppkant eller fra en rail
+function jlStart(kind) {
+  JL.cur = { kind, v0: sk.vel.length(), s: [], maxMs: 0, slow: 0 };
+}
+// Hvert bilde i lufta: rotasjonen så langt, og hvor lenge bildet tok (JL.raw settes av hovedløkka, før grensa på 0,1 s)
+function jlFrame() {
+  const C = JL.cur;
+  if (!C || sk.ground || sk.rail) return;
+  const ms = (JL.raw || 0) * 1000;
+  if (ms > C.maxMs) C.maxMs = ms;
+  if (ms > 100) C.slow++;
+  if (C.s.length < 400) C.s.push(sk.air, sk.spin * R2D, sk.flip * R2D);
+  if (JL.on && sk.air - JL.liveT > 0.1) { JL.liveT = sk.air; jlLive(); }
+}
+// Nedslaget (på snøen eller en rail): oppsummeringen regnes ut før landingen nullstiller rotasjonen
+function jlTouch(vn, kind) {
+  const C = JL.cur; JL.cur = null; JL.liveT = 0;
+  if (!C || sk.air < 0.15) return;
+  const air = sk.air, sF = sk.spin * R2D, fF = sk.flip * R2D, S = C.s;
+  S.push(air, sF, fF);
+  const rot = Math.abs(sF) > 20 || Math.abs(fF) > 20;
+  // Når rotasjonen startet (over 3 grader) og når den var ferdig (siste gang den var mer enn 3 grader fra slutten)
+  let t0 = null, t1 = null, peak = 0;
+  for (let i = 0; i < S.length; i += 3) {
+    if (t0 === null && (Math.abs(S[i + 1]) > 3 || Math.abs(S[i + 2]) > 3)) t0 = S[i];
+    if (Math.abs(S[i + 1] - sF) > 3 || Math.abs(S[i + 2] - fF) > 3) t1 = i + 3 < S.length ? S[i + 3] : S[i];
+    if (i >= 3) { const d = S[i] - S[i - 3]; if (d > 1e-4) peak = Math.max(peak, Math.hypot(S[i + 1] - S[i - 2], S[i + 2] - S[i - 1]) / d); }
+  }
+  const tot = Math.max(Math.abs(sF), Math.abs(fF));
+  const e = {
+    n: ++JL.n, kind: kind || C.kind, mode: trickMode, air: +air.toFixed(2), spin: Math.round(sF), flip: Math.round(fF),
+    off: sk.off || null, grab: sk.grab ? sk.grab.id : null,
+    avg: rot && t0 !== null && t1 > t0 ? Math.round(tot / (t1 - t0)) : null, peak: rot ? Math.round(peak) : null,
+    done: rot && t1 !== null ? +(air - t1).toFixed(2) : null, start: rot && t0 !== null ? +t0.toFixed(2) : null,
+    vIn: +(C.v0 * 3.6).toFixed(0), vn: +(-Math.min(0, vn)).toFixed(1), q: '?', maxMs: Math.round(C.maxMs), slow: C.slow,
+  };
+  JL.list.push(e); if (JL.list.length > JL_MAX) JL.list.shift();
+  JL.last = e;
+  if (JL.on) jlShow();
+}
+// Hvordan landingen gikk: clean, sketchy, save (må reddes), saved eller fall
+function jlQ(q) {
+  const e = JL.last;
+  if (!e || (e.q !== '?' && e.q !== 'save')) return;
+  e.q = q; if (JL.on) jlShow();
+}
+function jlLive() {
+  const el = $('jl-live'); if (!el) return;
+  el.textContent = `In the air ${sk.air.toFixed(1)} s · spin ${Math.round(Math.abs(sk.spin) * R2D)}° · flip ${Math.round(Math.abs(sk.flip) * R2D)}°`;
+}
+function jlShow() {
+  const el = $('jlog'); if (!el) return;
+  const e = JL.last, Q = { clean: 'Clean', sketchy: 'Sketchy', save: 'Save it', saved: 'Saved', fall: 'Fall', '?': '–' };
+  const rows = e ? [
+    `<b>Jump ${e.n}</b> · ${e.air.toFixed(2)} s in the air · ${e.vIn} km/h at take-off`,
+    e.avg !== null ? `Rotation ${Math.max(Math.abs(e.spin), Math.abs(e.flip))}° · avg ${e.avg}°/s · peak ${e.peak}°/s` : `Spin ${Math.abs(e.spin)}° · flip ${Math.abs(e.flip)}°`,
+    e.done !== null ? `Done ${e.done.toFixed(2)} s before landing` : '',
+    `Landing ${e.vn.toFixed(1)} m/s into the snow · ${Q[e.q] || e.q}`,
+    `Slowest frame ${e.maxMs} ms${e.slow ? ` · ${e.slow} over 100 ms` : ''}`,
+  ].filter(Boolean).map(r => `<span>${r}</span>`).join('') : '<span>No jumps yet</span>';
+  el.innerHTML = `<span id="jl-live"></span>${rows}<button type="button" id="jl-copy">Copy log (${JL.list.length})</button>`;
+  $('jl-copy').onclick = jlCopy;
+}
+// Loggen som tekst: én linje per hopp
+function jlCopy() {
+  const txt = JL.list.map(e => JSON.stringify(e)).join('\n'), b = $('jl-copy');
+  const ok = () => { if (b) b.textContent = 'Copied'; };
+  try { navigator.clipboard.writeText(txt).then(ok, () => jlCopyOld(txt, ok)); } catch (e) { jlCopyOld(txt, ok); }
+}
+function jlCopyOld(txt, ok) {
+  const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select();
+  try { if (document.execCommand('copy')) ok(); } catch (e) { /* valgfritt */ }
+  t.remove();
 }
 
 /* ================= Kjøre-HUD ================= */
@@ -14782,15 +14900,17 @@ function railTop(o, u) {
   if (T.prof === 'ufd') { const ya = g0 + 0.28, top = lerp(g0, g1, 0.3) + T.h, yb = Math.min(g1 + 0.4, top - 0.5); return (f < 0.3 ? lerp(ya, top, f / 0.3) : f < 0.6 ? top : lerp(top, yb, (f - 0.6) / 0.4)) + o.lift; }
   return lerp(g0, g1, f) + T.h + o.lift;
 }
-// På railen: 50-50 (skiene langs railen) eller slide (på tvers). A/D gir switch-ups (en kvart runde om gangen),
-// Shift + W/S gir nose- eller tailpress, og space hopper av. Kommer du inn med skru, blir det 90 on eller 270 on.
+// På railen: 50-50 (skiene langs railen) eller slide (på tvers). A/D gir switch-ups (en kvart runde om gangen), og holder
+// du tasten, snurrer du videre rundt på railen (180, 270, 360 …). Shift + W/S gir nose- eller tailpress, og med A/D samtidig
+// blir det en butter-spin på tuppen eller halen. Space hopper av: hold Space og A/D (eller W/S) for skru eller salto av.
+// Kommer du inn med skru, blir det 90 on eller 270 on.
 // Hva railen er laget av, for lyden: 0 stål, 1 plast (bokser og tuber), 2 tre
 const railKind = T => T.look === 'box' || T.look === 'tube' ? 1 : T.look === 'log' ? 2 : 0;
 const quarterName = r => { const q = ((Math.round(r / (Math.PI / 2)) % 4) + 4) % 4; return q === 0 ? '50-50' : q === 2 ? 'switch 50-50' : 'slide'; };
 function railLeave(o, jumped, load = 0) {
   const R = sk.railS || {}, t = sk.railT, T = o.T, slide = Math.abs(Math.sin(R.rot || 0)) > 0.7;
   sk.rail = null; sk.ground = false; sk.air = 0; sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.flipTgt = sk.spinTgt = null; sk.grab = null; sk.off = null; sk.firstRot = null;
-  sk.hS = sk.hB = sk.hT = 0; sk.offRail = jumped ? { slide } : null; sk.railOff = o;
+  sk.hS = sk.hB = sk.hT = 0; sk.offRail = jumped ? { slide } : null; sk.railOff = o; jlStart('rail');
   if (jumped) sfx('railPop', railKind(T));
   sk.airL = null; sk.style = null; if (jumped) airStart(load); else sk.setF = sk.setS = 0;
   // Rotert en halv runde på railen: du kjører switch videre
@@ -14799,9 +14919,12 @@ function railLeave(o, jumped, load = 0) {
   const parts = [];
   if (R.spinIn) parts.push(R.spinIn + ' on');
   parts.push(R.style0);
-  if (R.ups) parts.push(R.ups + ' switch-up' + (R.ups > 1 ? 's' : ''));
-  if (R.press > 0.3) parts.push((R.pressEnd === 'nose' ? 'nose' : 'tail') + ' press');
-  const pts = Math.round(T.value * 0.35 + t * 60 + (R.spinIn ? R.spinIn / 90 * 80 : 0) + R.ups * 70 + R.press * 90);
+  // En hel runde eller mer på railen er en spin (på tuppen eller halen: butter), mindre er switch-ups
+  const turn = R.maxQ >= 2 ? R.maxQ * 90 : 0;
+  if (turn) parts.push(R.butter ? (R.pressEnd === 'nose' ? 'nose' : 'tail') + ' butter ' + turn : turn + ' spin');
+  else if (R.ups) parts.push(R.ups + ' switch-up' + (R.ups > 1 ? 's' : ''));
+  if (R.press > 0.3 && !(turn && R.butter)) parts.push((R.pressEnd === 'nose' ? 'nose' : 'tail') + ' press');
+  const pts = Math.round(T.value * 0.35 + t * 60 + (R.spinIn ? R.spinIn / 90 * 80 : 0) + R.ups * 70 + R.press * 90 + turn * (R.butter ? 0.8 : 0.5));
   const label = parts.join(' + ');
   addTrickPoints(pts, `${label.charAt(0).toUpperCase() + label.slice(1)} on the ${T.name.toLowerCase()}! ${t.toFixed(1)} s`, 'rail');
 }
@@ -14825,12 +14948,18 @@ function railPhysics(dt) {
       return true;
     }
     R.jumpHeld = R.jumpHeld && held;
-    // Tohåndsstyring: hold en piltast på railen for å sette en skru eller salto av den
-    if (I.th) setStep(dt, I, 0); else sk.setF = sk.setS = 0;
-    // Switch-up: hvert nytt trykk på A eller D vrir deg en kvart runde
+    // Skru eller salto av railen: tohånd med piltastene, klassisk med A/D (skru) og W/S (salto) mens du lader med Space
     const st = (I.left ? 1 : 0) - (I.right ? 1 : 0), wide = T.w > 0.5;
-    if (st && st !== R.lastSt && !(I.skid && (I.tuck || I.brake))) { R.rotT += st * Math.PI / 2; R.ups++; R.hop = 1; sfx('railUp', railKind(T)); }
-    R.lastSt = st;
+    if (I.th || sk.loadOn) setStep(dt, I, st); else sk.setF = sk.setS = 0;
+    // Switch-up: hvert nytt trykk på A eller D vrir deg en kvart runde. Holder du tasten, snurrer du videre: en kvart
+    // runde til hver 0,18 s. Mens du lader et pop, setter A/D skruen av railen i stedet.
+    const spinK = st && !(sk.loadOn && !I.th);
+    // Bare et trykk på railen teller: holdt du A/D da du kom inn (slide), snurrer du ikke videre før du trykker på nytt
+    if (spinK && st !== R.lastSt) { R.rotT += st * Math.PI / 2; R.ups++; R.hop = 1; R.holdT = 0; R.held = st; sfx('railUp', railKind(T)); }
+    else if (spinK && R.held === st) { R.holdT = (R.holdT || 0) + dt; if (R.holdT > 0.22) { R.holdT -= 0.18; R.rotT += st * Math.PI / 2; R.ups++; sfx('railUp', railKind(T)); } }
+    R.lastSt = spinK ? st : 0;
+    R.maxQ = Math.max(R.maxQ || 0, Math.round(Math.abs(R.rotT - R.rot0) / (Math.PI / 2)));
+    if (spinK && I.skid && (I.tuck || I.brake)) R.butter = true;
     // Switch-up med fjær: skiene vris litt forbi og tilbake (som når du kaster dem rundt med hofta)
     R.rotV = (R.rotV || 0) + ((R.rotT - R.rot) * 225 - (R.rotV || 0) * 15) * dt; R.rot += R.rotV * dt;
     // Press på bokser, tuber og stokker (og litt på smale rails)
@@ -14868,7 +14997,10 @@ function railPhysics(dt) {
     let rot = q ? q * Math.PI / 2 : st ? st * Math.PI / 2 : 0;
     if (Math.abs(q) % 2 === 0 && q) rot = q * Math.PI / 2;
     const spinName = Math.abs(q) * 90;
-    sk.railS = { rot, rotT: rot, ups: 0, press: 0, pressEnd: null, lastSt: st, spinIn: spinName, style0: quarterName(rot), jumpHeld: !!I.jump };
+    // Skiene settes ikke på plass med en gang: de starter i vinkelen du kom inn med, og fjæra drar dem til nærmeste kvarte runde
+    const rot1 = !sk.ground ? rot + clamp(angW(spinIn - q * Math.PI / 2), -0.5, 0.5) : rot;
+    sk.railS = { rot: rot1, rotT: rot, rot0: rot, maxQ: 0, butter: false, holdT: 0, ups: 0, press: 0, pressEnd: null, lastSt: st, spinIn: spinName, style0: quarterName(rot), jumpHeld: !!I.jump };
+    if (!sk.ground) { jlTouch(v.y, 'rail'); jlQ('rail'); }
     sk.rail = o; sk.railT = 0; sk.ground = true; sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.off = null; sk.loadOn = false; sk.load = 0; sk.grab = null; sk.railRot = rot;
     // Innlåsingen: knærne tar imot, hardere jo mer fart du har nedover når skiene treffer
     sk.landKick = Math.max(2.5, 2 - v.y * 0.9);
@@ -26546,6 +26678,7 @@ function showSettings() {
       <label class="toggle big"><select id="set-sens" aria-label="Rotation speed in the air">${[[0.75, 'Calm'], [1, 'Normal'], [1.3, 'Fast']].map(([v, n]) => `<option value="${v}"${(st.trickSens || 1) === v ? ' selected' : ''}>${n}</option>`).join('')}</select><span><b>Rotation speed in the air</b><br><small>How fast flips, spins and corks rotate while you hold the key. Choose calm if the tricks spin too fast.</small></span></label>
       <label class="toggle big"><input type="checkbox" id="set-rpbtn" ${rpBtnOn ? 'checked' : ''}><span><b>Offer replays</b><br><small>After a crash or a big trick a Replay button shows for a few seconds. Tap ✕ to close it. Turn it off here; V still plays the replay.</small></span></label>
       <label class="toggle big"><input type="checkbox" id="set-fps" ${FPS.on ? 'checked' : ''}><span><b>Show FPS</b><br><small>Frames per second in the corner, with time per frame, draw calls and triangles. Handy for picking the graphics level.</small></span></label>
+      <label class="toggle big"><input type="checkbox" id="set-jlog" ${JL.on ? 'checked' : ''}><span><b>Show jump data</b><br><small>Air time, rotation speed and landing for the last jump, with a button that copies the log.</small></span></label>
       <label class="toggle big"><input type="checkbox" id="set-pace" ${PACE.on ? 'checked' : ''}><span><b>Even frame rate</b><br><small>When the machine can’t keep up with the screen, every picture stays up equally long (for example 20 or 30 a second). Motion looks smoother.</small></span></label>
       <label class="toggle big"><input type="checkbox" id="set-help" ${sk.helpOff ? '' : 'checked'}><span><b>Show the keys on skis</b><br><small>The list in the corner that shows how to control. You can also hide it with H while skiing.</small></span></label>
       <div class="btnrow"><button class="btn" data-m="avatar">Make your own skier</button></div>
@@ -26563,7 +26696,7 @@ function showSettings() {
     if ($('set-music').checked !== musicOn) setMusic($('set-music').checked);
     if ($('set-help').checked === sk.helpOff) setHelp($('set-help').checked);
     setGfx($('set-gfx').value); setPhys($('set-phys').value); setTrickMode($('set-tricks').value);
-    setRpBtn($('set-rpbtn').checked); setFps($('set-fps').checked); if ($('set-pace').checked !== PACE.on) setPace($('set-pace').checked); setSkiType($('set-skis').value); st.summer = sum; setSound(snd); st.trickSens = parseFloat($('set-sens').value) || 1;
+    setRpBtn($('set-rpbtn').checked); setFps($('set-fps').checked); jlSet($('set-jlog').checked); if ($('set-pace').checked !== PACE.on) setPace($('set-pace').checked); setSkiType($('set-skis').value); st.summer = sum; setSound(snd); st.trickSens = parseFloat($('set-sens').value) || 1;
     if (fp !== (sk.cam === 'first')) setCam(fp ? 'first' : 'close', true);
     saveLocal(); renderPanel();
     if (m === 'avatar') showAvatar();
@@ -26791,7 +26924,8 @@ function paceSkip(now) {
 function frame(now) {
   if (paceSkip(now)) { requestAnimationFrame(frame); return; }
   const fT0 = performance.now(); if (FPS.on) { if (!FPS.init) { FPS.init = true; setFps(true); } renderer.info.reset(); }
-  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  const dt = Math.min(0.1, (now - lastT) / 1000); JL.raw = (now - lastT) / 1000; lastT = now;
+  if (JL.on && !JL.init) { JL.init = true; jlSet(true); }
   U.uTime.value += dt;
   if (G.today && !G.paused) {
     if (mode === 'ski') stepSim(dt / 60);
