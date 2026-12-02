@@ -8246,8 +8246,12 @@ function simYaw(dt, n, v, steer, o) {
   // Kjører du baklengs, regnes skrensen i fartsretningen. + betyr at farten går til venstre for skiene.
   const tf = vf < -0.5 ? -1 : 1, slip = spd > 0.6 ? Math.atan2(vl * tf, Math.abs(vf)) : 0;
   S.slip = slip;
-  // Hvor mye du kan legge skiene på kant, øker med farten (du må ha fart for å legge deg inn)
-  const eMax = (14 + 46 * smooth(2, 13, spd)) * DEG;
+  // Bratthet: carving lønner seg i bratt terreng. Der er det fart å legge seg inn på, og en ren bue holder farten og linja.
+  // I slake bakker legger du deg ikke så langt inn, og en hard sving skrenser (se rot under), som når folk flest kjører.
+  const kS = smooth(9 * DEG, 22 * DEG, Math.acos(clamp(n.y, -1, 1)));
+  S.steep = kS;
+  // Hvor mye du kan legge skiene på kant, øker med farten (du må ha fart for å legge deg inn) og med brattheten
+  const eMax = (14 + 46 * smooth(2, 13, spd)) * DEG * (0.6 + 0.4 * kS);
   if (o.hockey && !S.hockey) S.side = steer || Math.sign(S.edge) || sk.lastSteer || 1;
   S.hockey = o.hockey;
   const eT = o.hockey ? S.side * 34 * DEG : o.press ? 0 : o.skid ? steer * 20 * DEG : steer * eMax;
@@ -8273,12 +8277,19 @@ function simYaw(dt, n, v, steer, o) {
   } else {
     // Carving: skia følger buen den skjærer, så lenge den holder. Lite kant gir en lang bue, mye kant en kort.
     // Framvekt trykker tuppene ned og gir en krappere bue, bakvekt en lengre
-    const kap = smooth(1.2 * DEG, 18 * DEG, ae) / (Rsc * Math.cos(Math.min(ae, 1.25))) * (1 + 0.3 * S.fa);
+    // I høy fart kan ikke skia bøyes så krapt som formen tilsier: buen blir så lang som balansen bærer (kroppen ligger inn
+    // like mye som kanten), radius v² / (g tan kanten). I lav fart er det formen på skia som bestemmer.
+    const kapG = smooth(1.2 * DEG, 18 * DEG, ae) / (Rsc * Math.cos(Math.min(ae, 1.25))) * (1 + 0.3 * S.fa);
+    const kapB = 9.81 * Math.max(0.3, n.y) * Math.tan(Math.min(ae, 1.2)) / Math.max(1, vf * vf);
+    const kap = Math.min(kapG, kapB);
     const follow = 1 - smooth(0.12, 0.5, Math.abs(slip));
     const carve = Math.sign(S.edge) * Math.abs(vf) * kap * (0.55 + 0.45 * C.turn) * follow;
     // Skrenser skiene, retter de seg etter farten igjen. I lav fart vrir du dem med beina.
     const align = slip * 3.2 * Math.min(1, spd / 4);
-    const rot = steer * (0.5 + 0.7 * (1 - smooth(3, 12, spd)) + 0.8 * (1 - smooth(0.6, 3, spd))) * lerp(1, C.turn, 0.5);
+    // I slake bakker vrir beina skiene litt rundere enn buen når du svinger hardt, så svingen skrenser og bremser litt.
+    // I bratt terreng gjør de det ikke: der er det ren carving.
+    const twist = 1.25 * (1 - kS) * smooth(10 * DEG, 24 * DEG, ae) * smooth(4, 8, spd);
+    const rot = steer * (0.5 + 0.7 * (1 - smooth(3, 12, spd)) + 0.8 * (1 - smooth(0.6, 3, spd)) + twist) * lerp(1, C.turn, 0.5);
     yawT = (carve + rot) * o.turnF + align;
   }
   S.yawV = lerp(S.yawV, yawT, 1 - Math.exp(-18 * dt));
@@ -15177,7 +15188,8 @@ function flowFrame(dt) {
   const carving = gnd && sk.tech === 'carve' && kmh > 35 && Math.abs(sk.steer) > 0.25;
   if (carving) {
     const dir = Math.sign(sk.steer);
-    if (F.carveDir && dir !== F.carveDir && F.carveT >= 0.35) flowAdd('carve', 15 + Math.round((kmh - 35) * 0.6), 'Carve');
+    // Carving i bratt terreng er verdt mer: halvparten i slake bakker, opptil 1,6 ganger i det bratte
+    if (F.carveDir && dir !== F.carveDir && F.carveT >= 0.35) { const n = nS(sk.pos.x, sk.pos.z), st = smooth(9 * DEG, 22 * DEG, Math.acos(clamp(n.y, -1, 1))); flowAdd('carve', Math.round((15 + (kmh - 35) * 0.6) * (0.5 + 1.1 * st)), 'Carve'); }
     if (dir !== F.carveDir) F.carveT = 0;
     F.carveDir = dir; F.carveT += dt; F.carveGap = 0;
   } else if ((F.carveGap += dt) > 0.25) { F.carveT = 0; F.carveDir = 0; }
