@@ -141,7 +141,8 @@ function flowFrame(dt) {
   const carving = gnd && sk.tech === 'carve' && kmh > 35 && Math.abs(sk.steer) > 0.25;
   if (carving) {
     const dir = Math.sign(sk.steer);
-    if (F.carveDir && dir !== F.carveDir && F.carveT >= 0.35) flowAdd('carve', 15 + Math.round((kmh - 35) * 0.6), 'Carve');
+    // Carving i bratt terreng er verdt mer: halvparten i slake bakker, opptil 1,6 ganger i det bratte
+    if (F.carveDir && dir !== F.carveDir && F.carveT >= 0.35) { const n = nS(sk.pos.x, sk.pos.z), st = smooth(9 * DEG, 22 * DEG, Math.acos(clamp(n.y, -1, 1))); flowAdd('carve', Math.round((15 + (kmh - 35) * 0.6) * (0.5 + 1.1 * st)), 'Carve'); }
     if (dir !== F.carveDir) F.carveT = 0;
     F.carveDir = dir; F.carveT += dt; F.carveGap = 0;
   } else if ((F.carveGap += dt) > 0.25) { F.carveT = 0; F.carveDir = 0; }

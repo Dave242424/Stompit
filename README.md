@@ -41,7 +41,7 @@ Spillet må serveres over http og ikke åpnes som fil, fordi kartene (`maps/`), 
 - `mountain.js`: Stomp Mountain (løyper, heiser, parken, kartet og startstedene).
 - `mtnmap3d.js`: kartet over Stomp Mountain i 3D, med en egen liten renderer som bare tegner når kameraet flyttes. På Low-grafikk brukes det flate kartet.
 - `ski.js`: skifysikk, landing og fall, kamera og kroppsstilling. Hvert bilde går gjennom `skiFrame`.
-- `physics.js`: svingene, simuleringen og triksene i lufta (`airRot`, `airRotHelp`).
+- `physics.js`: svingene, simuleringen og triksene i lufta (`airRot`, `airRotHelp`). Bratthet styrer carvingen: i bratt terreng carver skiene rent, i slake bakker skrenser harde svinger mer, og i høy fart er buen så lang som balansen bærer (radius v² / (g tan kanten)).
 - `tricks.js`: lading, pop, press og butter.
 - `jumplog.js`: hopploggen. Måler hvert hopp (lufttid, rotasjonsfart, når rotasjonen er ferdig, nedslaget og hakk i bildetakten). Panelet slås på med «Show jump data» i innstillingene, og knappen kopierer loggen. Testene leser `JL.last`.
 - `park.js`: parkelementer (hopp, rails, rollers og halfpipe), railfysikk og trikspoeng. På railen gir A/D switch-ups, holdt A/D snurrer videre (spin), Shift + W/S med A/D er butter, og A/D eller W/S mens du lader med Space gir skru eller salto av.
@@ -87,6 +87,7 @@ Scenariene er:
 | `tricks`, `tricks_mid`, `tricks_real` | Triks på alle tre hjelpenivåene. Med hjelp skal rotasjonen gå fort nok (hopploggen) og være ferdig før landingen. |
 | `flow` | Flow-komboen og at snøen er lik hver gang. |
 | `rails` | Pop og triks av rails, spin på railen og skru av railen mens du lader. |
+| `carving` | De samme harde svingene i en slak og en bratt bakke: rent carvet i det bratte, mer skrens i det slake. |
 | `poles` | Stavfysikken. |
 | `skier` | Skiløperen fra Blender: skjelettet følger kroppen i alle stillinger. |
 | `lyd` | Lydene. |

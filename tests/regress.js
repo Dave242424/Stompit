@@ -173,6 +173,42 @@ S.rails = async p => p.evaluate(async () => {
   }
   return out;
 });
+// Carving: de samme harde svingene (A og D annenhver 0,9 s i 50–60 km/t) på en slak (5–11 grader) og en bratt (23–34 grader)
+// strekning på Stomp Mountain. I det bratte carver skiene rent (lite skrens), i det slake skrenser de mer.
+S.carving = async p => p.evaluate(async () => {
+  await startMountain('mid'); sk.hold = false; LOTTA.list.length = 0;
+  const slopeAt = (x, z) => Math.acos(Math.min(1, nS(x, z).y)) * 180 / Math.PI;
+  const find = (lo, hi) => {
+    for (const [k, P] of Object.entries(MTN.built.slopes)) {
+      if (P === MTN.built.slopes.park || P === MTN.built.slopes.bigair) continue;
+      const Q = P.samples;
+      for (let i = 0; i < Q.length - 40; i += 3) {
+        let ok = true; const d0 = Q[i].d;
+        for (let j = i; j < Q.length && Q[j].d - d0 < 70; j++) { const a = slopeAt(Q[j].x, Q[j].z); if (a < lo || a > hi) { ok = false; break; } }
+        if (ok && Q[Math.min(Q.length - 1, i + 40)].d - d0 >= 70) return { k, d: d0 };
+      }
+    }
+    return null;
+  };
+  const run = spot => {
+    if (!spot) return null;
+    const F = slopeFrame(MTN.built.slopes[spot.k], spot.d, 0);
+    placeSkier(F.x, F.z, Math.atan2(F.tx, F.tz)); sk.hold = false; sk.crash = 0;
+    sk.vel.set(Math.sin(sk.psi) * 14, -2, Math.cos(sk.psi) * 14);
+    let n = 0, skid = 0, slip = 0, fall = '';
+    for (let i = 0; i < 60 * 5; i++) {
+      keys.clear(); const t = i / 60;
+      if (t > 0.5) keys.add(Math.floor((t - 0.5) / 0.9) % 2 ? 'KeyA' : 'KeyD');
+      skiFrame(1 / 60);
+      if (sk.crash > 0) { fall = 'FALL ' + sk.msg; break; }
+      if (t > 1.2) { n++; if (sk.tech === 'skid') skid++; slip += Math.abs(sk.sim ? sk.sim.slip : 0); }
+    }
+    return { bratt: +slopeAt(F.x, F.z).toFixed(1), skrens: +(skid / Math.max(1, n)).toFixed(2), slip: +(slip / Math.max(1, n) * 57.3).toFixed(1), kmt: Math.round(sk.vel.length() * 3.6), fall };
+  };
+  const g = run(find(5, 11)), b = run(find(23, 34));
+  const ok = g && b && !g.fall && !b.fall && b.skrens <= 0.15 && b.slip <= 6 && g.skrens >= 0.12 && g.skrens >= b.skrens + 0.1;
+  return { slakt: g, bratt: b, status: ok ? 'ok' : 'FEIL' };
+});
 // Stavene: alltid like lange, spissen aldri gjennom snøen (bortsett fra litt når den står fast i et stavtak), ingen NaN.
 // Kjøres gjennom staking, carving og et hopp.
 S.poles = async p => p.evaluate(async () => {
