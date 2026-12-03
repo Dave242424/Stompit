@@ -37,19 +37,19 @@ Spillet må serveres over http og ikke åpnes som fil, fordi kartene (`maps/`), 
 ## De viktigste filene i `game/js`
 
 - `core.js`: hjelpefunksjoner (`clamp`, `lerp`, `smooth`, `DEG`) og regionene.
-- `synth.js`: det genererte terrenget, blant annet Stomp Mountain og slopestyle-løypene (`crsMake`, `COURSE`, `SLOPE`, `MTN_PARK`).
+- `synth.js`: det genererte terrenget, blant annet Stomp Mountain og slopestyle-løypene (`crsMake`, `COURSE`, `SLOPE`, `MTN_PARK`). Stomp Park er bygd som en slopestyle-finale: én railseksjon øverst, tre proffhopp på rad og to railseksjoner nederst, der den siste raden ender over en roll (luft av enden).
 - `mountain.js`: Stomp Mountain (løyper, heiser, parken, kartet og startstedene).
 - `mtnmap3d.js`: kartet over Stomp Mountain i 3D, med en egen liten renderer som bare tegner når kameraet flyttes. På Low-grafikk brukes det flate kartet.
 - `ski.js`: skifysikk, landing og fall, kamera og kroppsstilling. Hvert bilde går gjennom `skiFrame`.
-- `physics.js`: svingene, simuleringen og triksene i lufta (`airRot`, `airRotHelp`). Bratthet styrer carvingen: i bratt terreng carver skiene rent, i slake bakker skrenser harde svinger mer, og i høy fart er buen så lang som balansen bærer (radius v² / (g tan kanten)).
+- `physics.js`: svingene, simuleringen og triksene i lufta (`airRot`, `airRotHelp`). Bratthet styrer carvingen: i bratt terreng carver skiene rent, i slake bakker skrenser harde svinger mer, og i høy fart er buen så lang som balansen bærer (radius v² / (g tan kanten)). Med hjelp er høyeste skrufart proffnivå (15 rad/s, rundt 860 grader i sekundet): holdt skru gir 1440 på proffhoppene, og skru ladet på bakken gir 1620.
 - `tricks.js`: lading, pop, press og butter.
 - `jumplog.js`: hopploggen. Måler hvert hopp (lufttid, rotasjonsfart, når rotasjonen er ferdig, nedslaget og hakk i bildetakten). Panelet slås på med «Show jump data» i innstillingene, og knappen kopierer loggen. Testene leser `JL.last`.
-- `park.js`: parkelementer (hopp, rails, rollers og halfpipe), railfysikk og trikspoeng. På railen gir A/D switch-ups, holdt A/D snurrer videre (spin), Shift + W/S med A/D er butter, og A/D eller W/S mens du lader med Space gir skru eller salto av.
+- `park.js`: parkelementer (hopp, rails, rollers og halfpipe), railfysikk og trikspoeng. På railen gir A/D switch-ups, holdt A/D snurrer videre (spin), Shift + W/S med A/D er butter, og A/D eller W/S mens du lader med Space gir skru eller salto av. Kommer du inn fra siden og vrir deg så halene går over railen først, er det en lipslide, og skrur du av den andre veien av den du vred deg på railen, er det en pretzel. Kink-up box (`kinkbox`) bøyer opp i enden og kaster deg opp i lufta.
 - `jibs.js`: hvordan rails og bokser ser ut, og snøen i parken.
 - `lotta.js`: Lotta, hinderet i løypene på fjellet (ramler du på henne, faller du; tett forbi eller over gir flow).
 - `flow.js`: flow-komboen (kjede, ganger, hype og Send it) og HUD-en for den.
 - `body.js`: kroppen med skjelett, stoffshaderen og korrigeringene (`morphInfluence`).
-- `skifx.js`: modellen av skiløperen, stillingene, stavfysikken (`poleDyn`) og stillingene i lufta.
+- `skifx.js`: modellen av skiløperen, stillingene, stavfysikken (`poleDyn`) og stillingene i lufta. Mute legger skiene i kryss (cross mute), og etter store hopp går kroppen dypt ned i landingen.
 - `audio.js`, `sfxsynth.js`, `zzfx.js`, `music.js`: lydeffekter, lyder laget som bølgeformer (rail og landing), små lyder fra lydgeneratoren i ZzFX (heisen og utstyret) og musikk.
 - `hud.js`, `ui.js`: HUD, menyer og innstillinger.
 - `presets.js`: de faste løypene og rennene.
@@ -87,6 +87,7 @@ Scenariene er:
 | `tricks`, `tricks_mid`, `tricks_real` | Triks på alle tre hjelpenivåene. Med hjelp skal rotasjonen gå fort nok (hopploggen) og være ferdig før landingen. |
 | `flow` | Flow-komboen og at snøen er lik hver gang. |
 | `rails` | Pop og triks av rails, spin på railen og skru av railen mens du lader. |
+| `jibtriks` | Lipslide, pretzel, luft av boksen med knekk, og 1440 på proffhoppet med holdt skru. |
 | `carving` | De samme harde svingene i en slak og en bratt bakke: rent carvet i det bratte, mer skrens i det slake. |
 | `poles` | Stavfysikken. |
 | `skier` | Skiløperen fra Blender: skjelettet følger kroppen i alle stillinger. |

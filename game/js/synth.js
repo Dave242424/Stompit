@@ -70,7 +70,11 @@ const SLOPE = {
   ],
   D: null,
 };
-// Stomp Park på Stomp Mountain: samme oppbygging som Stomp Slopestyle Course, rett ned fallinja på vestsida av fjellet
+// Stomp Park på Stomp Mountain: rett ned fallinja på vestsida av fjellet. Bygd som en slopestyle-finale: én railseksjon
+// øverst, så de tre proffhoppene på rad og to railseksjoner nederst. Mellom hoppene er det én strekning som tar farten
+// fra landingen ned til farten neste hopp er bygd for (en svak motbakke), så hoppene kommer tett som i en finale.
+// Den siste rail-raden ender der bakken faller fra (roll), så du får luft av enden, og i midten står en boks med knekk
+// opp som kaster deg opp i lufta.
 // (fra A til B, nesten rett sør). Terrenget der er jevnt med helling rundt 0,20, men en slopestyle-løype med disse fartene
 // trenger rundt 0,18 i snitt. Derfor formes fjellet etter løypa: innenfor parken ligger løypeprofilen, ut til sidene går
 // det over til urørt terreng på 110 m, og avviket fra terrenget er høyst rundt 12 m (se mtnParkH).
@@ -84,14 +88,14 @@ const MTN_PARK = {
     { k: 'rails', len: 48, deg: 7, hits: [['box', 'rail', 'kink'], ['pad', 'tube', 'donkey']] },
     { k: 'runin', len: 40, v: 18 },
     { k: 'jump', deck: 6, land: 29, kick: ['kickP', 'kickP'] },
+    { k: 'runout', len: 46, v: 18.7 },
+    { k: 'jump', deck: 6, land: 29, kick: ['kickP', 'kickP'] },
+    { k: 'runout', len: 46, v: 19.4 },
+    { k: 'jump', deck: 6, land: 29, kick: ['kickP', 'kickP'] },
     { k: 'runout', len: 50, v: 12 },
     { k: 'rails', len: 48, deg: 7, hits: [['flatbar', 'downrail', 'dfd'], ['box', 'rainbow', 'aframe']] },
-    { k: 'runin', len: 40, v: 18.7 },
-    { k: 'jump', deck: 6, land: 29, kick: ['kickP', 'kickP'] },
-    { k: 'runout', len: 50, v: 12 },
-    { k: 'rails', len: 48, deg: 7, hits: [['downbox', 'tubedown', 'stairs'], ['flatbar', 'tuberainbow', 'cannon']] },
-    { k: 'runin', len: 44, v: 19.4 },
-    { k: 'jump', deck: 6, land: 29, kick: ['kickP', 'kickP'] },
+    { k: 'rails', len: 48, deg: 7, hits: [['downbox', 'tubedown', 'stairs'], ['flatbar', 'kinkbox', 'cannon']] },
+    { k: 'roll', len: 24, deg: 17 },
     { k: 'finish', len: 130, deg: 8 },
   ],
   D: null, fr: null,

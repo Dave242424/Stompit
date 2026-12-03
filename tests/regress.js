@@ -173,6 +173,59 @@ S.rails = async p => p.evaluate(async () => {
   }
   return out;
 });
+// Nytt fra slopestyle-finalen: lipslide (halene over railen først), pretzel (skru av den andre veien), boksen med knekk
+// opp (luft av enden) og proffnivå i skruen (holdt skru gir minst 1440 på proffhoppet, ferdig før landing)
+S.jibtriks = async p => p.evaluate(async () => {
+  await startMountain('park'); sk.hold = false; setTrickMode('easy'); const out = {};
+  const lbl = []; const at0 = window.addTrickPoints; window.addTrickPoints = function (pts, label) { lbl.push(label.replace(/!/g, '')); return at0.apply(this, arguments); };
+  const bx = G.park.filter(q => q.type === 'box').sort((a, b) => hAt(b.x, b.z) - hAt(a.x, a.z))[0];
+  // Fra lufta inn fra høyre side med en kvart skru: høyre 90 og venstre 270 er lipslide, venstre 90 er vanlig slide
+  for (const [nm, q, want] of [['høyre 90', -1, 'lipslide'], ['venstre 90', 1, 'slide'], ['venstre 270', 3, 'lipslide']]) {
+    keys.clear(); sk.crash = 0; flowClear();
+    const u = 1.2; placeSkier(bx.x + bx.dx * u - bx.px * 0.45, bx.z + bx.dz * u - bx.pz * 0.45, Math.atan2(bx.dx, bx.dz)); sk.hold = false;
+    sk.ground = false; sk.air = 0.5; sk.pos.y = railTop(bx, u) + 0.25; sk.vel.set(bx.dx * 8 + bx.px * 1.6, -1.5, bx.dz * 8 + bx.pz * 1.6); sk.spin = q * Math.PI / 2;
+    let st = '';
+    for (let i = 0; i < 60 * 3 && !st; i++) { keys.clear(); skiFrame(1 / 60); if (sk.rail && sk.railS) st = sk.railS.style0; if (sk.crash > 0) { st = 'FALL ' + sk.msg; break; } }
+    out[nm] = (st === want ? 'ok ' : 'FEIL ') + (st || 'ikke på');
+  }
+  // Pretzel: slide på boksen med A, pop med Space og skru av med D (den andre veien)
+  { keys.clear(); sk.crash = 0; lbl.length = 0; flowClear();
+    placeSkier(bx.x - bx.dx * 4 - bx.px * 1.1, bx.z - bx.dz * 4 - bx.pz * 1.1, Math.atan2(bx.dx, bx.dz)); sk.hold = false; sk.vel.set(bx.dx * 8 + bx.px * 2.4, -0.8, bx.dz * 8 + bx.pz * 2.4);
+    let jumped = false, fall = '';
+    for (let i = 0; i < 60 * 5; i++) {
+      keys.clear(); if (!sk.rail && !jumped) keys.add('KeyA');
+      if (sk.rail && sk.railS && sk.railT > 0.15 && sk.railT < 0.7) { keys.add('Space'); keys.add(sk.railS.rot0 > 0 ? 'KeyD' : 'KeyA'); jumped = true; }
+      skiFrame(1 / 60); if (sk.crash > 0) { fall = 'FALL ' + sk.msg; break; } if (jumped && sk.ground && !sk.rail) break;
+    }
+    const last = lbl[lbl.length - 1] || '';
+    out.pretzel = (!fall && /^Pretzel .* off/.test(last) ? 'ok ' : 'FEIL ') + (fall || last); }
+  // Boksen med knekk: rett på uten pop gir luft av enden, og landingen er ren
+  { const kb = G.park.find(q => q.type === 'kinkbox'); keys.clear(); sk.crash = 0; flowClear();
+    placeSkier(kb.x - kb.dx * 6, kb.z - kb.dz * 6, Math.atan2(kb.dx, kb.dz)); sk.hold = false; sk.vel.set(kb.dx * 11, -1, kb.dz * 11);
+    let on = false, off = false, air = 0, res = '';
+    for (let i = 0; i < 60 * 8; i++) {
+      keys.clear(); if (sk.rail) on = true; if (on && !sk.rail && !sk.ground) { off = true; air = Math.max(air, sk.air); }
+      skiFrame(1 / 60); if (sk.crash > 0) { res = 'FALL ' + sk.msg; break; } if (off && sk.ground && !sk.rail) { res = sk.landTag ? sk.landTag.txt : '-'; break; }
+    }
+    out.knekkboks = (on && air > 0.8 && /Clean/.test(res) ? 'ok ' : 'FEIL ') + `luft ${air.toFixed(2)} s · ${res}`; }
+  // Proffnivå: hold D fra kanten i ett sekund på første proffhopp
+  { const o = G.park.filter(q => q.type === 'kickP').sort((a, b) => hAt(b.x, b.z) - hAt(a.x, a.z))[0];
+    keys.clear(); sk.crash = 0; sk.save = null; sk.wobble = 0; RP.label = ''; flowClear();
+    const sx = o.x - o.dx * 50, sz = o.z - o.dz * 50, sl = (hS(sx - o.dx, sz - o.dz) - hS(sx + o.dx, sz + o.dz)) / 2, n0 = Math.hypot(1, sl);
+    placeSkier(sx, sz, Math.atan2(o.dx, o.dz)); sk.hold = false; sk.vel.set(o.dx * o.vIn / n0, -sl * o.vIn / n0, o.dz * o.vIn / n0);
+    let took = false, fixed = false, res = '';
+    for (let i = 0; i < 60 * 9; i++) {
+      const u = (sk.pos.x - o.x) * o.dx + (sk.pos.z - o.z) * o.dz;
+      if (!fixed && u >= -0.5 && sk.ground) { fixed = true; sk.vel.multiplyScalar(o.vIn / sk.vel.length()); }
+      keys.clear(); if (took && !sk.ground && sk.air > 0.05 && sk.air < 1.0) keys.add('KeyD');
+      skiFrame(1 / 60); if (!sk.ground && u > o.prof.lk - 2.5) took = true;
+      if (sk.crash > 0) { res = 'FALL ' + sk.msg; break; } if (took && sk.ground && sk.landTag) { res = sk.landTag.txt; break; }
+    }
+    const e = JL.last, ok = !/FALL/.test(res) && /Clean/.test(res) && e && Math.abs(e.spin) >= 1440 && e.done >= 0.1;
+    out.proff = (ok ? 'ok ' : 'FEIL ') + `${res} · ${e ? `${Math.abs(e.spin)}° ${e.avg}°/s ferdig ${e.done.toFixed(2)} s før` : '-'}`; }
+  window.addTrickPoints = at0;
+  return out;
+});
 // Carving: de samme harde svingene (A og D annenhver 0,9 s i 50–60 km/t) på en slak (5–11 grader) og en bratt (23–34 grader)
 // strekning på Stomp Mountain. I det bratte carver skiene rent (lite skrens), i det slake skrenser de mer.
 S.carving = async p => p.evaluate(async () => {

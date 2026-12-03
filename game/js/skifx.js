@@ -547,18 +547,22 @@ function skierStyle(dt, sp) {
   P.ab = P.ab || 0; P.abV = P.abV || 0;
   // Mykere fjær enn før (stivhet 45, nesten kritisk demping): et hardt nedslag tar kroppen dypt ned i en halv
   // sekund, et lite et knapt merkes. Som en ekte landing, der knærne tar imot og kroppen reiser seg rolig igjen.
-  if (sk.landKick) { const k = Math.min(sk.landKick, 16); P.camKick = (P.camKick || 0) + k; P.flexV += Math.min(k, 14) * 0.07; P.abV += k * 0.85; sk.landKick = 0; }
-  P.abV += (-P.ab * 45 - P.abV * 10) * dt; P.ab = clamp(P.ab + P.abV * dt, sk.rail ? -0.16 : -0.08, 0.7);
-  if (!sk.ground) P.ab = P.abV = 0;
+  // Store hopp (big: 0 til 1 etter lufttida): beina tar imot et langt fall, så kroppen går dypere ned, nesten i sittende
+  // stilling, og reiser seg roligere igjen over et sekund (mykere fjær). Det glir tilbake til vanlig fjær etterpå.
+  if (sk.landKick) { const k = Math.min(sk.landKick, 16); P.big = Math.max(sk.landBig || 0, sk.rail ? 0 : P.big || 0); P.camKick = (P.camKick || 0) + k; P.flexV += Math.min(k, 14) * 0.07; P.abV += k * 0.85 + 3.5 * P.big; sk.landKick = 0; sk.landBig = 0; }
+  const big = P.big || 0; P.big = Math.max(0, big - dt * 0.7);
+  P.abV += (-P.ab * lerp(45, 20, big) - P.abV * lerp(10, 7.5, big)) * dt; P.ab = clamp(P.ab + P.abV * dt, sk.rail ? -0.16 : -0.08, lerp(0.7, 0.98, big));
+  if (!sk.ground) P.ab = P.abV = P.big = 0;
   P.flexV += ((fT - P.flex) * 170 - P.flexV * 11) * dt; P.flex = clamp(P.flex + P.flexV * dt, -0.02, 0.075);
 }
 
 // Grep i lufta. Hver hånd: [hånd (0 venstre, 1 høyre), hvilken ski (1 venstre, -1 høyre, 0 midt på brettet), hvor langt fram (m)].
 // legs: tuck (knærne opp), half (beinet fram mot hånda), out (beina strakt fram), cross (skiene i kryss). pitch/yaw: hvordan skiene vippes.
-// inner: hånda tar innerkanten. lg: egen stilling for beinet med skia du tar tak i. val: vanskelighet.
+// inner: hånda tar innerkanten. lg: egen stilling for beinet med skia du tar tak i. cross: skiene i kryss (X) mens du holder
+// grepet, som i en cross mute. val: vanskelighet.
 const GRABS = {
   ski: {
-    mute: { name: 'Mute', hands: [[1, 1, 0.34]], val: 1 },
+    mute: { name: 'Mute', hands: [[1, 1, 0.34]], cross: 0.6, val: 1 },
     safety: { name: 'Safety', hands: [[0, 1, 0.02]], val: 1 },
     japan: { name: 'Japan', hands: [[0, -1, 0.26]], yaw: 0.2, inner: true, lg: { th: 1.15, kn: 2.5, ab: -0.16, yaw: -0.3 }, val: 1.2 },
     tail: { name: 'Tail', hands: [[1, -1, -0.44]], pitch: 0.12, val: 1 },
@@ -720,6 +724,8 @@ function airTarget(o) {
     if (legs === 'out') { th = 1.3; kn = 0.32; p.lean = 0.78; p.curl = 0.42; }
     if (legs === 'cross') { th = 1.6; kn = th + pitch + BOOT_LEAN; ab = -0.1; yaw = -0.62; }
     p.th0 = p.th1 = th; p.kn0 = p.kn1 = kn; p.ab0 = p.ab1 = ab; p.yaw0 = p.yaw1 = yaw;
+    // Kryss (mute): tuppene legges over hverandre, mer jo lenger du holder grepet. Skia du tar tak i ligger øverst.
+    if (G.cross) { const c = G.cross * (0.4 + 0.6 * tw2), i = G.hands[0][1] > 0 ? 0 : 1; p.yaw0 = p.yaw1 = yaw - c; p.ab0 = p.ab1 = ab - 0.12 * c; p['th' + i] += 0.22 * c; }
     // Japan og lignende: beinet med skia du tar tak i får sin egen stilling (kneet ned, skia dratt opp bak)
     if (G.lg) { const i = G.hands[0][1] > 0 ? 0 : 1; p['th' + i] = G.lg.th - 0.1 * tw2; p['kn' + i] = G.lg.kn + 0.2 * tw2; p['ab' + i] = G.lg.ab * (1 + 0.6 * tw2); p['yaw' + i] = G.lg.yaw * (1 + 0.9 * tw2); }
     // Overkroppen vris mot hånda som tar tak: fram mot tuppen, bak mot halen

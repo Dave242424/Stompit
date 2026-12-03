@@ -68,7 +68,7 @@ function exitSki() {
 function downhillPsi(x, z) { const g = gradAt(x, z); return Math.atan2(-g.gx, -g.gz); }
 function placeSkier(x, z, psi) {
   if (sk.flow && sk.flow.n) flowBank('move');
-  sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.rail = null; sk.flipTgt = sk.spinTgt = null; sk.grab = null; sk.off = null; sk.loadOn = false; sk.load = sk.wind = sk.wobble = 0; sk.setF = sk.setS = 0; sk.save = null; sk.airL = null; sk.swTake = false; sk.runT = 0; sk.landTag = null; sk.sim = null; sk.rag = null; sk.style = null; sk.press = null; sk.offRail = null; sk.popTake = null; sk.railS = null;
+  sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.rail = null; sk.flipTgt = sk.spinTgt = null; sk.grab = null; sk.off = null; sk.loadOn = false; sk.load = sk.wind = sk.wobble = 0; sk.setF = sk.setS = 0; sk.save = null; sk.airL = null; sk.swTake = false; sk.runT = 0; sk.landTag = null; sk.sim = null; sk.rag = null; sk.style = null; sk.press = null; sk.offRail = null; sk.landDrag = null; sk.landBig = 0; sk.popTake = null; sk.railS = null;
   sk.pos.set(x, hS(x, z), z); sk.vel.set(0, 0, 0); sk.ground = true; sk.crash = 0; sk.ride = null; sk.air = 0;
   sk.psi = psi == null ? downhillPsi(x, z) : psi;
   sk.lastSafe = { x, z, psi: sk.psi }; sk.camDir.set(Math.sin(sk.psi), 0, Math.cos(sk.psi));
@@ -201,6 +201,8 @@ function landTrick(vn = 0) {
   const swBad = nh % 2 && sk.gear === 'ski' && (Gr.sw ?? 1) < 0.5;
   const clean = !save && !swBad && ef < ((wasOff ? 0.42 : 0.32) + E * 0.22) * LK && es < (0.3 + E * 0.2) * LK && vn > -11.5 - E * 2.5;
   jlQ(save ? 'save' : clean ? 'clean' : 'sketchy');
+  // Ren landing etter et stort hopp: kroppen går dypt ned, og hånda på innsiden av skruen streifer snøen et øyeblikk
+  if (clean && air > 1.5) sk.landDrag = { t: 0, side: spin > 0 ? 0 : 1 };
   // Simulering: den delen av skruen som ikke ble ferdig, står igjen i skiene. De lander litt på skrå og skrenser seg
   // rette, i stedet for at kroppen vris på plass i nedslaget. Høyst 20 grader, så kantene ikke hugger seg fast.
   if (simOn() && !save && Math.abs(spin) > 0.05) { const res = spin - Math.sign(spin) * nh * Math.PI; if (Math.abs(res) > 0.05) sk.psi += clamp(res * 0.6, -0.35, 0.35); }
@@ -220,7 +222,9 @@ function landTrick(vn = 0) {
     // Skruer fra 360 og oppover får retningen med: left 720, right 1080
     else { if (nf) parts.push(mult + (back ? 'backflip' : 'frontflip')); if (nh) parts.push((nh >= 2 ? (spin > 0 ? 'left ' : 'right ') : '') + nh * 180); }
     // Spin off fra en rail: sidelengs på railen teller som en kvart runde
-    if (offRail && nh && !off) parts[parts.length - 1] = parts[parts.length - 1].replace(/\d+$/, d => (+d + (offRail.slide ? 90 : 0)) + ' off');
+    // Pretzel: du skrur av railen den andre veien av den du vred deg på den
+    const pretzel = !!(offRail && nh && !off && offRail.dir && Math.sign(spin) === -offRail.dir);
+    if (offRail && nh && !off) parts[parts.length - 1] = (pretzel ? 'pretzel ' : '') + parts[parts.length - 1].replace(/\d+$/, d => (+d + (offRail.slide ? 90 : 0)) + ' off');
     // Grab: lengre grep gir mer, men du må slippe før du lander for å få alt
     if (sty) parts.push(sty.name.toLowerCase() + (sty.rel ? '' : ' (held to the landing)'));
     const GD = gr ? (GRABS[sk.gear === 'board' ? 'board' : 'ski'][gr.id] || {}) : null;
@@ -228,7 +232,7 @@ function landTrick(vn = 0) {
     let pts = off ? [0, 300, 800, 1400, 2000][Math.min(nf, 4)] + nh * 60 : [0, 150, 400, 750, 1200][Math.min(nf, 4)] + nh * 50;
     if (nf && nh && !off) pts = Math.round(pts * 1.25);
     if (gr) pts = Math.round((pts + 60 + 90 * Math.min(gr.t, 1.5)) * (GD.val || 1) * (gr.rel ? 1 : 0.5) * ((nf || nh) ? 1.15 : 1));
-    if (offRail && nh) pts = Math.round(pts * 1.3);
+    if (offRail && nh) pts = Math.round(pts * (pretzel ? 1.45 : 1.3));
     if (popTake) pts = Math.round(pts * 1.1);
     if (sty) pts += Math.round((70 + 70 * Math.min(sty.t, 1.5)) * STYLES[sty.id].val * (sty.rel ? 1 : 0.5));
     pts += Math.round(air * 20);
@@ -505,7 +509,7 @@ function skiPhysics(dt) {
       p.y = gh; sk.ground = true;
       jlTouch(vn);
       if (vn < (sled ? -9 : -13 - 3 * trickE())) { jlQ('fall'); crash(sled ? 'The sled flipped!' : 'Hard landing!', sled ? 'The sled can’t handle big jumps' : 'Bend your knees next time'); return; }
-      if (sk.air > 0.25) { sfx('land', -vn); sk.landKick = -vn; }
+      if (sk.air > 0.25) { sfx('land', -vn); sk.landKick = -vn; sk.landBig = smooth(1.3, 2.4, sk.air); }
       if (!landTrick(vn)) return;
       v.x -= vn * n.x; v.y -= vn * n.y; v.z -= vn * n.z;
       if (sk.air > 0.3) sprayBurst(Math.min(60, Math.round(-vn * 8)), 1.5 - vn * 0.15);
@@ -683,8 +687,10 @@ function skiBody(dt) {
     SKP.armK = lerp(SKP.armK || 0, kT, 1 - Math.exp(-5 * dt));
     SKP.armTurn = lerp(SKP.armTurn || 0, onG ? clamp((sk.steer || 0) * 1.4, -1, 1) : 0, 1 - Math.exp(-6 * dt)); }
   SKP.headPitch = lerp(SKP.headPitch || 0, inAir && !sk.jump && airLeft() < 0.7 ? 0.45 : 0, 1 - Math.exp(-5 * dt));
-  const dk = simV && sp > 6 ? smooth(0.78, 1.0, Math.abs(P.lean)) : 0;
-  SKP.drag = SKP.drag || { side: 0, k: 0 }; if (dk > 0.05) SKP.drag.side = P.lean < 0 ? 0 : 1; SKP.drag.k = lerp(SKP.drag.k, dk, k8);
+  let dk = simV && sp > 6 ? smooth(0.78, 1.0, Math.abs(P.lean)) : 0;
+  SKP.drag = SKP.drag || { side: 0, k: 0 }; if (dk > 0.05) SKP.drag.side = P.lean < 0 ? 0 : 1;
+  // Etter en stor landing (se landTrick): hånda ned i snøen fra 0,05 til 0,9 s etter nedslaget
+  { const LD = sk.landDrag; if (LD) { LD.t += dt; const w = sk.ground && !sk.rail && sk.crash <= 0 && LD.t < 0.9 ? smooth(0.05, 0.25, LD.t) * (1 - smooth(0.5, 0.9, LD.t)) : 0; if (w > dk) { dk = w; SKP.drag.side = LD.side; } if (LD.t >= 0.9 || !sk.ground) sk.landDrag = null; } } SKP.drag.k = lerp(SKP.drag.k, dk, k8);
   // Vekt fram og bak: hofta og overkroppen, og tuppene løftes i pudder når du sitter bak
   // Press: kroppen over tuppen eller halen, og skiene vippes
   // Press: vekten glir fram eller bak med fjær, så den svinger litt forbi før den legger seg

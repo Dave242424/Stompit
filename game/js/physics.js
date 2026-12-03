@@ -184,21 +184,26 @@ function airStart(load = 0) {
 // Ekte skikjørere roterer fort (en 360 tar under et sekund) og er ferdige i god tid: de siste tidelene åpner kroppen seg
 // og ser ned mot landingen. Derfor er laveste fart en rolig, åpen rotasjon (360 og 290 grader i sekundet), ikke sakte
 // film over hele lufttida, og jo større hopp, jo tidligere er kroppen ferdig (margin + land ganger hvor stort hoppet er).
-const ROT = { sStep: 0.15, fStep: 0.3, sMin: 6.3, sMax: 10, fMin: 5, fMax: 7.5, margin: 0.14, land: 0.12, sNat: 6, fNat: 5, ease: 60 };
+// Høyeste fart er proffnivå: i en slopestyle-finale skrur de 700–875 grader i sekundet (1620 og 1800 på 2,2–2,5 s lufttid),
+// så du rekker 1440–1620 på proffhoppene hvis du holder skruen lenge nok. Små triks går like rolig som før (min).
+// Holder du skruen forbi 720 (0,45 s), kommer en halv skru til for hver 0,09 s, og mens du holder, trekker kroppen seg
+// sammen og skrur fortere og fortere (opp mot max etter 0,4 s). Ladet du skruen på bakken, er du i full fart fra kanten:
+// det er da du rekker 1620, som når proffene setter rotasjonen i satsen.
+const ROT = { sStep: 0.15, fStep: 0.3, sMin: 6.3, sMax: 15, fMin: 5, fMax: 8.5, margin: 0.14, land: 0.12, sNat: 6, fNat: 5, ease: 60 };
 function airRotHelp(dt, fk, st2, A, S, H, tl, late) {
   const T = Math.max(0.05, tl - ROT.margin - ROT.land * smooth(0.6, 2.2, sk.air + tl)), can = !late && sk.air < H.win && tl > 0.3;
   const sMax = ROT.sMax * S, fMax = ROT.fMax * S * (sk.off ? 0.8 : 1);
   // Lading: n er antall halve skruer (eller hele salti) med fortegn for retningen
-  const charge = (on, dir, nk, hk, stepT, per, vmax, cur) => {
+  const charge = (on, dir, nk, hk, stepT, per, vmax, cur, fast) => {
     if (!on || !can) { A[hk + 'On'] = false; return; }
     if (A[nk] && Math.sign(A[nk]) !== dir) return;
     if (!A[hk + 'On']) { A[hk + 'On'] = true; A[hk] = Math.abs(A[nk] || 0) * stepT; } else A[hk] += dt;
-    const want = 1 + Math.floor(A[hk] / stepT), reach = Math.abs(cur) + vmax * T;
+    const want = fast && A[hk] > 0.45 ? 4 + Math.floor((A[hk] - 0.45) / 0.09) : 1 + Math.floor(A[hk] / stepT), reach = Math.abs(cur) + vmax * T;
     let n = Math.abs(A[nk] || 0);
     while (n < want && (n + 1) * per <= reach + per * 0.12) n++;
     A[nk] = dir * n; A.full = n < want;
   };
-  charge(!!st2, Math.sign(st2), 'ns', 'hs', ROT.sStep, Math.PI, sMax, sk.spin);
+  charge(!!st2, Math.sign(st2), 'ns', 'hs', ROT.sStep, Math.PI, sMax, sk.spin, true);
   charge(!!fk, Math.sign(fk), 'nf', 'hf', ROT.fStep, TAU, fMax, sk.flip);
   // En sats som ikke rekkes (lite hopp) blir så mye som rekkes
   const fit = (nk, per, vmax, cur) => { const n = Math.abs(A[nk] || 0); if (!n) return; const m = Math.max(Math.ceil(Math.abs(cur) / per - 0.05), Math.min(n, Math.floor((Math.abs(cur) + vmax * T) / per + 0.12))); A[nk] = Math.sign(A[nk]) * m; };
@@ -219,7 +224,7 @@ function airRotHelp(dt, fk, st2, A, S, H, tl, late) {
     return d * v;
   };
   // Rolig rotasjon (Calm i innstillingene) senker også laveste fart, og den er aldri over den høyeste
-  const sK = Math.min(1, S), vs = drive(A.ns, Math.PI, sk.spin, Math.min(ROT.sMin * sK, sMax), sMax), vf = drive(A.nf, TAU, sk.flip, Math.min(ROT.fMin * sK, fMax), fMax);
+  const sK = Math.min(1, S), sLo = Math.min(ROT.sMin * sK, sMax), vs = drive(A.ns, Math.PI, sk.spin, A.hsOn ? lerp(sLo, sMax, smooth(0.1, 0.4, A.hs)) : sLo, sMax), vf = drive(A.nf, TAU, sk.flip, Math.min(ROT.fMin * sK, fMax), fMax);
   const k = 1 - Math.exp(-14 * dt);
   A.vs = lerp(A.vs || 0, vs, k); A.vf = lerp(A.vf || 0, vf, k);
   // Ingen overskyting: aldri forbi målet

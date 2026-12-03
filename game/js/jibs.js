@@ -57,7 +57,7 @@ function jibKit() {
   return JIB;
 }
 const JC = { steel: [0.6, 0.63, 0.67], post: [0.95, 0.45, 0.1], dark: [0.13, 0.15, 0.17], black: [0.055, 0.06, 0.065], blue: [0.1, 0.33, 0.8], red: [0.78, 0.13, 0.12], green: [0.13, 0.52, 0.3], orange: [0.94, 0.45, 0.08],
-  yellow: [0.95, 0.74, 0.14], pink: [0.86, 0.2, 0.5], white: [0.93, 0.95, 0.97], snow: [0.94, 0.96, 0.99], concrete: [0.66, 0.68, 0.7], wood: [0.42, 0.3, 0.2] };
+  yellow: [0.95, 0.74, 0.14], pink: [0.86, 0.2, 0.5], white: [0.93, 0.95, 0.97], snow: [0.94, 0.96, 0.99], concrete: [0.66, 0.68, 0.7], wood: [0.42, 0.3, 0.2], teal: [0.08, 0.58, 0.62] };
 const JCYL = (r, l, n = 14) => { const g = new THREE.CylinderGeometry(r, r, l, n); g.rotateX(Math.PI / 2); return g; };
 const J_ID = new THREE.Matrix4();
 // Flater satt sammen av firkanter (hjørnene i rekkefølge rundt), med flate normaler. Med colOf får hvert hjørne sin farge.
