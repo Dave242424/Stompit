@@ -2127,7 +2127,11 @@ const SLOPE = {
   ],
   D: null,
 };
-// Stomp Park på Stomp Mountain: samme oppbygging som Stomp Slopestyle Course, rett ned fallinja på vestsida av fjellet
+// Stomp Park på Stomp Mountain: rett ned fallinja på vestsida av fjellet. Bygd som en slopestyle-finale: én railseksjon
+// øverst, så de tre proffhoppene på rad og to railseksjoner nederst. Mellom hoppene er det én strekning som tar farten
+// fra landingen ned til farten neste hopp er bygd for (en svak motbakke), så hoppene kommer tett som i en finale.
+// Den siste rail-raden ender der bakken faller fra (roll), så du får luft av enden, og i midten står en boks med knekk
+// opp som kaster deg opp i lufta.
 // (fra A til B, nesten rett sør). Terrenget der er jevnt med helling rundt 0,20, men en slopestyle-løype med disse fartene
 // trenger rundt 0,18 i snitt. Derfor formes fjellet etter løypa: innenfor parken ligger løypeprofilen, ut til sidene går
 // det over til urørt terreng på 110 m, og avviket fra terrenget er høyst rundt 12 m (se mtnParkH).
@@ -2141,14 +2145,14 @@ const MTN_PARK = {
     { k: 'rails', len: 48, deg: 7, hits: [['box', 'rail', 'kink'], ['pad', 'tube', 'donkey']] },
     { k: 'runin', len: 40, v: 18 },
     { k: 'jump', deck: 6, land: 29, kick: ['kickP', 'kickP'] },
+    { k: 'runout', len: 46, v: 18.7 },
+    { k: 'jump', deck: 6, land: 29, kick: ['kickP', 'kickP'] },
+    { k: 'runout', len: 46, v: 19.4 },
+    { k: 'jump', deck: 6, land: 29, kick: ['kickP', 'kickP'] },
     { k: 'runout', len: 50, v: 12 },
     { k: 'rails', len: 48, deg: 7, hits: [['flatbar', 'downrail', 'dfd'], ['box', 'rainbow', 'aframe']] },
-    { k: 'runin', len: 40, v: 18.7 },
-    { k: 'jump', deck: 6, land: 29, kick: ['kickP', 'kickP'] },
-    { k: 'runout', len: 50, v: 12 },
-    { k: 'rails', len: 48, deg: 7, hits: [['downbox', 'tubedown', 'stairs'], ['flatbar', 'tuberainbow', 'cannon']] },
-    { k: 'runin', len: 44, v: 19.4 },
-    { k: 'jump', deck: 6, land: 29, kick: ['kickP', 'kickP'] },
+    { k: 'rails', len: 48, deg: 7, hits: [['downbox', 'tubedown', 'stairs'], ['flatbar', 'kinkbox', 'cannon']] },
+    { k: 'roll', len: 24, deg: 17 },
     { k: 'finish', len: 130, deg: 8 },
   ],
   D: null, fr: null,
@@ -7447,7 +7451,7 @@ function exitSki() {
 function downhillPsi(x, z) { const g = gradAt(x, z); return Math.atan2(-g.gx, -g.gz); }
 function placeSkier(x, z, psi) {
   if (sk.flow && sk.flow.n) flowBank('move');
-  sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.rail = null; sk.flipTgt = sk.spinTgt = null; sk.grab = null; sk.off = null; sk.loadOn = false; sk.load = sk.wind = sk.wobble = 0; sk.setF = sk.setS = 0; sk.save = null; sk.airL = null; sk.swTake = false; sk.runT = 0; sk.landTag = null; sk.sim = null; sk.rag = null; sk.style = null; sk.press = null; sk.offRail = null; sk.popTake = null; sk.railS = null;
+  sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.rail = null; sk.flipTgt = sk.spinTgt = null; sk.grab = null; sk.off = null; sk.loadOn = false; sk.load = sk.wind = sk.wobble = 0; sk.setF = sk.setS = 0; sk.save = null; sk.airL = null; sk.swTake = false; sk.runT = 0; sk.landTag = null; sk.sim = null; sk.rag = null; sk.style = null; sk.press = null; sk.offRail = null; sk.landDrag = null; sk.landBig = 0; sk.popTake = null; sk.railS = null;
   sk.pos.set(x, hS(x, z), z); sk.vel.set(0, 0, 0); sk.ground = true; sk.crash = 0; sk.ride = null; sk.air = 0;
   sk.psi = psi == null ? downhillPsi(x, z) : psi;
   sk.lastSafe = { x, z, psi: sk.psi }; sk.camDir.set(Math.sin(sk.psi), 0, Math.cos(sk.psi));
@@ -7580,6 +7584,8 @@ function landTrick(vn = 0) {
   const swBad = nh % 2 && sk.gear === 'ski' && (Gr.sw ?? 1) < 0.5;
   const clean = !save && !swBad && ef < ((wasOff ? 0.42 : 0.32) + E * 0.22) * LK && es < (0.3 + E * 0.2) * LK && vn > -11.5 - E * 2.5;
   jlQ(save ? 'save' : clean ? 'clean' : 'sketchy');
+  // Ren landing etter et stort hopp: kroppen går dypt ned, og hånda på innsiden av skruen streifer snøen et øyeblikk
+  if (clean && air > 1.5) sk.landDrag = { t: 0, side: spin > 0 ? 0 : 1 };
   // Simulering: den delen av skruen som ikke ble ferdig, står igjen i skiene. De lander litt på skrå og skrenser seg
   // rette, i stedet for at kroppen vris på plass i nedslaget. Høyst 20 grader, så kantene ikke hugger seg fast.
   if (simOn() && !save && Math.abs(spin) > 0.05) { const res = spin - Math.sign(spin) * nh * Math.PI; if (Math.abs(res) > 0.05) sk.psi += clamp(res * 0.6, -0.35, 0.35); }
@@ -7599,7 +7605,9 @@ function landTrick(vn = 0) {
     // Skruer fra 360 og oppover får retningen med: left 720, right 1080
     else { if (nf) parts.push(mult + (back ? 'backflip' : 'frontflip')); if (nh) parts.push((nh >= 2 ? (spin > 0 ? 'left ' : 'right ') : '') + nh * 180); }
     // Spin off fra en rail: sidelengs på railen teller som en kvart runde
-    if (offRail && nh && !off) parts[parts.length - 1] = parts[parts.length - 1].replace(/\d+$/, d => (+d + (offRail.slide ? 90 : 0)) + ' off');
+    // Pretzel: du skrur av railen den andre veien av den du vred deg på den
+    const pretzel = !!(offRail && nh && !off && offRail.dir && Math.sign(spin) === -offRail.dir);
+    if (offRail && nh && !off) parts[parts.length - 1] = (pretzel ? 'pretzel ' : '') + parts[parts.length - 1].replace(/\d+$/, d => (+d + (offRail.slide ? 90 : 0)) + ' off');
     // Grab: lengre grep gir mer, men du må slippe før du lander for å få alt
     if (sty) parts.push(sty.name.toLowerCase() + (sty.rel ? '' : ' (held to the landing)'));
     const GD = gr ? (GRABS[sk.gear === 'board' ? 'board' : 'ski'][gr.id] || {}) : null;
@@ -7607,7 +7615,7 @@ function landTrick(vn = 0) {
     let pts = off ? [0, 300, 800, 1400, 2000][Math.min(nf, 4)] + nh * 60 : [0, 150, 400, 750, 1200][Math.min(nf, 4)] + nh * 50;
     if (nf && nh && !off) pts = Math.round(pts * 1.25);
     if (gr) pts = Math.round((pts + 60 + 90 * Math.min(gr.t, 1.5)) * (GD.val || 1) * (gr.rel ? 1 : 0.5) * ((nf || nh) ? 1.15 : 1));
-    if (offRail && nh) pts = Math.round(pts * 1.3);
+    if (offRail && nh) pts = Math.round(pts * (pretzel ? 1.45 : 1.3));
     if (popTake) pts = Math.round(pts * 1.1);
     if (sty) pts += Math.round((70 + 70 * Math.min(sty.t, 1.5)) * STYLES[sty.id].val * (sty.rel ? 1 : 0.5));
     pts += Math.round(air * 20);
@@ -7884,7 +7892,7 @@ function skiPhysics(dt) {
       p.y = gh; sk.ground = true;
       jlTouch(vn);
       if (vn < (sled ? -9 : -13 - 3 * trickE())) { jlQ('fall'); crash(sled ? 'The sled flipped!' : 'Hard landing!', sled ? 'The sled can’t handle big jumps' : 'Bend your knees next time'); return; }
-      if (sk.air > 0.25) { sfx('land', -vn); sk.landKick = -vn; }
+      if (sk.air > 0.25) { sfx('land', -vn); sk.landKick = -vn; sk.landBig = smooth(1.3, 2.4, sk.air); }
       if (!landTrick(vn)) return;
       v.x -= vn * n.x; v.y -= vn * n.y; v.z -= vn * n.z;
       if (sk.air > 0.3) sprayBurst(Math.min(60, Math.round(-vn * 8)), 1.5 - vn * 0.15);
@@ -8062,8 +8070,10 @@ function skiBody(dt) {
     SKP.armK = lerp(SKP.armK || 0, kT, 1 - Math.exp(-5 * dt));
     SKP.armTurn = lerp(SKP.armTurn || 0, onG ? clamp((sk.steer || 0) * 1.4, -1, 1) : 0, 1 - Math.exp(-6 * dt)); }
   SKP.headPitch = lerp(SKP.headPitch || 0, inAir && !sk.jump && airLeft() < 0.7 ? 0.45 : 0, 1 - Math.exp(-5 * dt));
-  const dk = simV && sp > 6 ? smooth(0.78, 1.0, Math.abs(P.lean)) : 0;
-  SKP.drag = SKP.drag || { side: 0, k: 0 }; if (dk > 0.05) SKP.drag.side = P.lean < 0 ? 0 : 1; SKP.drag.k = lerp(SKP.drag.k, dk, k8);
+  let dk = simV && sp > 6 ? smooth(0.78, 1.0, Math.abs(P.lean)) : 0;
+  SKP.drag = SKP.drag || { side: 0, k: 0 }; if (dk > 0.05) SKP.drag.side = P.lean < 0 ? 0 : 1;
+  // Etter en stor landing (se landTrick): hånda ned i snøen fra 0,05 til 0,9 s etter nedslaget
+  { const LD = sk.landDrag; if (LD) { LD.t += dt; const w = sk.ground && !sk.rail && sk.crash <= 0 && LD.t < 0.9 ? smooth(0.05, 0.25, LD.t) * (1 - smooth(0.5, 0.9, LD.t)) : 0; if (w > dk) { dk = w; SKP.drag.side = LD.side; } if (LD.t >= 0.9 || !sk.ground) sk.landDrag = null; } } SKP.drag.k = lerp(SKP.drag.k, dk, k8);
   // Vekt fram og bak: hofta og overkroppen, og tuppene løftes i pudder når du sitter bak
   // Press: kroppen over tuppen eller halen, og skiene vippes
   // Press: vekten glir fram eller bak med fjær, så den svinger litt forbi før den legger seg
@@ -8404,21 +8414,26 @@ function airStart(load = 0) {
 // Ekte skikjørere roterer fort (en 360 tar under et sekund) og er ferdige i god tid: de siste tidelene åpner kroppen seg
 // og ser ned mot landingen. Derfor er laveste fart en rolig, åpen rotasjon (360 og 290 grader i sekundet), ikke sakte
 // film over hele lufttida, og jo større hopp, jo tidligere er kroppen ferdig (margin + land ganger hvor stort hoppet er).
-const ROT = { sStep: 0.15, fStep: 0.3, sMin: 6.3, sMax: 10, fMin: 5, fMax: 7.5, margin: 0.14, land: 0.12, sNat: 6, fNat: 5, ease: 60 };
+// Høyeste fart er proffnivå: i en slopestyle-finale skrur de 700–875 grader i sekundet (1620 og 1800 på 2,2–2,5 s lufttid),
+// så du rekker 1440–1620 på proffhoppene hvis du holder skruen lenge nok. Små triks går like rolig som før (min).
+// Holder du skruen forbi 720 (0,45 s), kommer en halv skru til for hver 0,09 s, og mens du holder, trekker kroppen seg
+// sammen og skrur fortere og fortere (opp mot max etter 0,4 s). Ladet du skruen på bakken, er du i full fart fra kanten:
+// det er da du rekker 1620, som når proffene setter rotasjonen i satsen.
+const ROT = { sStep: 0.15, fStep: 0.3, sMin: 6.3, sMax: 15, fMin: 5, fMax: 8.5, margin: 0.14, land: 0.12, sNat: 6, fNat: 5, ease: 60 };
 function airRotHelp(dt, fk, st2, A, S, H, tl, late) {
   const T = Math.max(0.05, tl - ROT.margin - ROT.land * smooth(0.6, 2.2, sk.air + tl)), can = !late && sk.air < H.win && tl > 0.3;
   const sMax = ROT.sMax * S, fMax = ROT.fMax * S * (sk.off ? 0.8 : 1);
   // Lading: n er antall halve skruer (eller hele salti) med fortegn for retningen
-  const charge = (on, dir, nk, hk, stepT, per, vmax, cur) => {
+  const charge = (on, dir, nk, hk, stepT, per, vmax, cur, fast) => {
     if (!on || !can) { A[hk + 'On'] = false; return; }
     if (A[nk] && Math.sign(A[nk]) !== dir) return;
     if (!A[hk + 'On']) { A[hk + 'On'] = true; A[hk] = Math.abs(A[nk] || 0) * stepT; } else A[hk] += dt;
-    const want = 1 + Math.floor(A[hk] / stepT), reach = Math.abs(cur) + vmax * T;
+    const want = fast && A[hk] > 0.45 ? 4 + Math.floor((A[hk] - 0.45) / 0.09) : 1 + Math.floor(A[hk] / stepT), reach = Math.abs(cur) + vmax * T;
     let n = Math.abs(A[nk] || 0);
     while (n < want && (n + 1) * per <= reach + per * 0.12) n++;
     A[nk] = dir * n; A.full = n < want;
   };
-  charge(!!st2, Math.sign(st2), 'ns', 'hs', ROT.sStep, Math.PI, sMax, sk.spin);
+  charge(!!st2, Math.sign(st2), 'ns', 'hs', ROT.sStep, Math.PI, sMax, sk.spin, true);
   charge(!!fk, Math.sign(fk), 'nf', 'hf', ROT.fStep, TAU, fMax, sk.flip);
   // En sats som ikke rekkes (lite hopp) blir så mye som rekkes
   const fit = (nk, per, vmax, cur) => { const n = Math.abs(A[nk] || 0); if (!n) return; const m = Math.max(Math.ceil(Math.abs(cur) / per - 0.05), Math.min(n, Math.floor((Math.abs(cur) + vmax * T) / per + 0.12))); A[nk] = Math.sign(A[nk]) * m; };
@@ -8439,7 +8454,7 @@ function airRotHelp(dt, fk, st2, A, S, H, tl, late) {
     return d * v;
   };
   // Rolig rotasjon (Calm i innstillingene) senker også laveste fart, og den er aldri over den høyeste
-  const sK = Math.min(1, S), vs = drive(A.ns, Math.PI, sk.spin, Math.min(ROT.sMin * sK, sMax), sMax), vf = drive(A.nf, TAU, sk.flip, Math.min(ROT.fMin * sK, fMax), fMax);
+  const sK = Math.min(1, S), sLo = Math.min(ROT.sMin * sK, sMax), vs = drive(A.ns, Math.PI, sk.spin, A.hsOn ? lerp(sLo, sMax, smooth(0.1, 0.4, A.hs)) : sLo, sMax), vf = drive(A.nf, TAU, sk.flip, Math.min(ROT.fMin * sK, fMax), fMax);
   const k = 1 - Math.exp(-14 * dt);
   A.vs = lerp(A.vs || 0, vs, k); A.vf = lerp(A.vf || 0, vf, k);
   // Ingen overskyting: aldri forbi målet
@@ -9057,18 +9072,22 @@ function skierStyle(dt, sp) {
   P.ab = P.ab || 0; P.abV = P.abV || 0;
   // Mykere fjær enn før (stivhet 45, nesten kritisk demping): et hardt nedslag tar kroppen dypt ned i en halv
   // sekund, et lite et knapt merkes. Som en ekte landing, der knærne tar imot og kroppen reiser seg rolig igjen.
-  if (sk.landKick) { const k = Math.min(sk.landKick, 16); P.camKick = (P.camKick || 0) + k; P.flexV += Math.min(k, 14) * 0.07; P.abV += k * 0.85; sk.landKick = 0; }
-  P.abV += (-P.ab * 45 - P.abV * 10) * dt; P.ab = clamp(P.ab + P.abV * dt, sk.rail ? -0.16 : -0.08, 0.7);
-  if (!sk.ground) P.ab = P.abV = 0;
+  // Store hopp (big: 0 til 1 etter lufttida): beina tar imot et langt fall, så kroppen går dypere ned, nesten i sittende
+  // stilling, og reiser seg roligere igjen over et sekund (mykere fjær). Det glir tilbake til vanlig fjær etterpå.
+  if (sk.landKick) { const k = Math.min(sk.landKick, 16); P.big = Math.max(sk.landBig || 0, sk.rail ? 0 : P.big || 0); P.camKick = (P.camKick || 0) + k; P.flexV += Math.min(k, 14) * 0.07; P.abV += k * 0.85 + 3.5 * P.big; sk.landKick = 0; sk.landBig = 0; }
+  const big = P.big || 0; P.big = Math.max(0, big - dt * 0.7);
+  P.abV += (-P.ab * lerp(45, 20, big) - P.abV * lerp(10, 7.5, big)) * dt; P.ab = clamp(P.ab + P.abV * dt, sk.rail ? -0.16 : -0.08, lerp(0.7, 0.98, big));
+  if (!sk.ground) P.ab = P.abV = P.big = 0;
   P.flexV += ((fT - P.flex) * 170 - P.flexV * 11) * dt; P.flex = clamp(P.flex + P.flexV * dt, -0.02, 0.075);
 }
 
 // Grep i lufta. Hver hånd: [hånd (0 venstre, 1 høyre), hvilken ski (1 venstre, -1 høyre, 0 midt på brettet), hvor langt fram (m)].
 // legs: tuck (knærne opp), half (beinet fram mot hånda), out (beina strakt fram), cross (skiene i kryss). pitch/yaw: hvordan skiene vippes.
-// inner: hånda tar innerkanten. lg: egen stilling for beinet med skia du tar tak i. val: vanskelighet.
+// inner: hånda tar innerkanten. lg: egen stilling for beinet med skia du tar tak i. cross: skiene i kryss (X) mens du holder
+// grepet, som i en cross mute. val: vanskelighet.
 const GRABS = {
   ski: {
-    mute: { name: 'Mute', hands: [[1, 1, 0.34]], val: 1 },
+    mute: { name: 'Mute', hands: [[1, 1, 0.34]], cross: 0.6, val: 1 },
     safety: { name: 'Safety', hands: [[0, 1, 0.02]], val: 1 },
     japan: { name: 'Japan', hands: [[0, -1, 0.26]], yaw: 0.2, inner: true, lg: { th: 1.15, kn: 2.5, ab: -0.16, yaw: -0.3 }, val: 1.2 },
     tail: { name: 'Tail', hands: [[1, -1, -0.44]], pitch: 0.12, val: 1 },
@@ -9230,6 +9249,8 @@ function airTarget(o) {
     if (legs === 'out') { th = 1.3; kn = 0.32; p.lean = 0.78; p.curl = 0.42; }
     if (legs === 'cross') { th = 1.6; kn = th + pitch + BOOT_LEAN; ab = -0.1; yaw = -0.62; }
     p.th0 = p.th1 = th; p.kn0 = p.kn1 = kn; p.ab0 = p.ab1 = ab; p.yaw0 = p.yaw1 = yaw;
+    // Kryss (mute): tuppene legges over hverandre, mer jo lenger du holder grepet. Skia du tar tak i ligger øverst.
+    if (G.cross) { const c = G.cross * (0.4 + 0.6 * tw2), i = G.hands[0][1] > 0 ? 0 : 1; p.yaw0 = p.yaw1 = yaw - c; p.ab0 = p.ab1 = ab - 0.12 * c; p['th' + i] += 0.22 * c; }
     // Japan og lignende: beinet med skia du tar tak i får sin egen stilling (kneet ned, skia dratt opp bak)
     if (G.lg) { const i = G.hands[0][1] > 0 ? 0 : 1; p['th' + i] = G.lg.th - 0.1 * tw2; p['kn' + i] = G.lg.kn + 0.2 * tw2; p['ab' + i] = G.lg.ab * (1 + 0.6 * tw2); p['yaw' + i] = G.lg.yaw * (1 + 0.9 * tw2); }
     // Overkroppen vris mot hånda som tar tak: fram mot tuppen, bak mot halen
@@ -14513,11 +14534,13 @@ const PARK_TYPES = {
   dfd: { name: 'Down-flat-down rail', cost: 0.42e6, len: 15, w: 0.3, h: 1.1, kind: 'rail', prof: 'dfd', look: 'rail', col: 'orange', ramp: true, value: 280, desc: 'Down, flat and down again: two kinks to ride through.' },
   uprail: { name: 'Up rail', cost: 0.32e6, len: 8, w: 0.3, h: 0.35, rise: 0.8, kind: 'rail', prof: 'up', look: 'rail', col: 'green', value: 240, desc: 'The rail climbs as you slide. Bring speed.' },
   aframe: { name: 'A-frame box', cost: 0.4e6, len: 13, w: 0.8, h: 1.0, kind: 'rail', prof: 'ufd', look: 'box', col: 'pink', value: 260, desc: 'Up, flat across the top and down the other side.' },
-  tube: { name: 'Tube', cost: 0.22e6, len: 9, w: 0.6, h: 0.52, r: 0.2, kind: 'rail', prof: 'flat', look: 'tube', stripe: 'blue', value: 150, desc: 'A thick black plastic pipe on low stands. Round and slippery, good for presses.' },
-  tubedown: { name: 'Down tube', cost: 0.3e6, len: 9, w: 0.6, h: 1.0, h1: 0.5, drop: 0.85, r: 0.2, kind: 'rail', prof: 'down', look: 'tube', stripe: 'yellow', ramp: true, value: 210, desc: 'A black pipe going down from a snow lip.' },
+  tube: { name: 'Tube', cost: 0.22e6, len: 9, w: 0.6, h: 0.62, r: 0.28, kind: 'rail', prof: 'flat', look: 'tube', stripe: 'blue', value: 150, desc: 'A thick black plastic pipe on low stands. Round and slippery, good for presses.' },
+  tubedown: { name: 'Down tube', cost: 0.3e6, len: 9, w: 0.6, h: 1.05, h1: 0.6, drop: 0.85, r: 0.28, kind: 'rail', prof: 'down', look: 'tube', stripe: 'yellow', ramp: true, value: 210, desc: 'A black pipe going down from a snow lip.' },
   tuberainbow: { name: 'Rainbow tube', cost: 0.34e6, len: 10, w: 0.6, h: 0.5, arc: 0.9, r: 0.2, kind: 'rail', prof: 'arc', look: 'tube', stripe: 'yellow', value: 230, desc: 'A black pipe bent into an arc.' },
   cannon: { name: 'Cannon tube', cost: 0.34e6, len: 6.5, w: 0.6, h: 0.42, rise: 1.0, r: 0.2, kind: 'rail', prof: 'up', look: 'tube', stripe: 'blue', value: 250, desc: 'A pipe pointing up out of the snow like a cannon. Slide up it and launch off the end.' },
   log: { name: 'Log jib', cost: 0.12e6, len: 7, w: 0.45, h: 0.42, kind: 'rail', prof: 'flat', look: 'log', value: 120, desc: 'A real tree trunk, rough and natural.' },
+  // Boks med knekk opp i enden: flat over det meste, så bøyer den oppover og kaster deg opp i lufta (skru av enden)
+  kinkbox: { name: 'Kink-up box', cost: 0.36e6, len: 12, w: 0.9, h: 0.5, rise: 0.6, kind: 'rail', prof: 'fu', look: 'box', col: 'teal', value: 270, desc: 'A long box that kinks up at the end and throws you into the air. Spin off the kink.' },
   downbox: { name: 'Down box', cost: 0.28e6, len: 9, w: 0.9, h: 0.95, h1: 0.35, drop: 0.8, kind: 'rail', prof: 'down', look: 'box', col: 'green', ramp: true, value: 170, desc: 'A wide box going down. The step up from the flat box.' },
   stairs: { name: 'Stair rail', cost: 0.5e6, len: 10, w: 0.3, h: 1.0, h1: 0.5, drop: 1.6, kind: 'rail', prof: 'down', look: 'stairs', ramp: true, value: 300, desc: 'A handrail down a snow-covered stair set, like in the city.' },
   pad: { name: 'Butter pad', cost: 0.16e6, len: 9, w: 3.4, h: 0.32, kind: 'pad', col: 'blue', value: 100, desc: 'A low, wide platform for presses and butters (Shift + W or S). Tricks on it count extra.' },
@@ -14525,7 +14548,7 @@ const PARK_TYPES = {
   // Kul på tvers av løypa (Rollercoaster på Stomp Mountain). Står ikke i byggemenyen.
   roller: { name: 'Roller', cost: 0, len: 22, up: 12, w: 30, h: 1.2, kind: 'roller', hidden: true, value: 0, desc: 'A snow roller across the piste.' },
 };
-const PARK_TECH = { kickL: 'park', pipe: 'park', bigair: 'park', rainbow: 'park', kink: 'park', dfd: 'park', stairs: 'park', uprail: 'park', aframe: 'park', tuberainbow: 'park', cannon: 'park' };
+const PARK_TECH = { kickL: 'park', pipe: 'park', bigair: 'park', rainbow: 'park', kink: 'park', dfd: 'park', stairs: 'park', uprail: 'park', kinkbox: 'park', aframe: 'park', tuberainbow: 'park', cannon: 'park' };
 const PARKS = () => (G && G.park) || [];
 
 function parkFrame(o) {
@@ -14907,6 +14930,8 @@ function railTop(o, u) {
   if (T.prof === 'dfd') { const y0 = g0 + T.h, y1 = y0 - 0.6, y3 = Math.min(g1 + 0.45, y1 - 0.6); return (f < 0.3 ? lerp(y0, y1, smooth(0, 1, f / 0.3) * 0.3 + f / 0.3 * 0.7) : f < 0.65 ? y1 : lerp(y1, y3, (f - 0.65) / 0.35)) + o.lift; }
   // Opp: stiger rise meter fra start til slutt
   if (T.prof === 'up') return g0 + T.h + T.rise * f + o.lift;
+  // Knekk opp i enden: følger bakken de første 65 %, så bøyer den jevnt oppover (brattest helt i enden)
+  if (T.prof === 'fu') { const k = Math.max(0, (f - 0.65) / 0.35); return lerp(g0, g1, f) + T.h + T.rise * k * k + o.lift; }
   // Opp, flatt over toppen og ned igjen (A-ramme): starter lavt så du kjører rett på
   if (T.prof === 'ufd') { const ya = g0 + 0.28, top = lerp(g0, g1, 0.3) + T.h, yb = Math.min(g1 + 0.4, top - 0.5); return (f < 0.3 ? lerp(ya, top, f / 0.3) : f < 0.6 ? top : lerp(top, yb, (f - 0.6) / 0.4)) + o.lift; }
   return lerp(g0, g1, f) + T.h + o.lift;
@@ -14921,7 +14946,8 @@ const quarterName = r => { const q = ((Math.round(r / (Math.PI / 2)) % 4) + 4) %
 function railLeave(o, jumped, load = 0) {
   const R = sk.railS || {}, t = sk.railT, T = o.T, slide = Math.abs(Math.sin(R.rot || 0)) > 0.7;
   sk.rail = null; sk.ground = false; sk.air = 0; sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.flipTgt = sk.spinTgt = null; sk.grab = null; sk.off = null; sk.firstRot = null;
-  sk.hS = sk.hB = sk.hT = 0; sk.offRail = jumped ? { slide } : null; sk.railOff = o; jlStart('rail');
+  // dir: hvilken vei du vred deg på railen (netto kvarte runder). Skrur du av den andre veien, er det en pretzel.
+  sk.hS = sk.hB = sk.hT = 0; sk.offRail = jumped ? { slide, dir: Math.sign(Math.round((R.rotT || 0) / (Math.PI / 2))) } : null; sk.railOff = o; jlStart('rail');
   if (jumped) sfx('railPop', railKind(T));
   sk.airL = null; sk.style = null; if (jumped) airStart(load); else sk.setF = sk.setS = 0;
   // Rotert en halv runde på railen: du kjører switch videre
@@ -14935,7 +14961,7 @@ function railLeave(o, jumped, load = 0) {
   if (turn) parts.push(R.butter ? (R.pressEnd === 'nose' ? 'nose' : 'tail') + ' butter ' + turn : turn + ' spin');
   else if (R.ups) parts.push(R.ups + ' switch-up' + (R.ups > 1 ? 's' : ''));
   if (R.press > 0.3 && !(turn && R.butter)) parts.push((R.pressEnd === 'nose' ? 'nose' : 'tail') + ' press');
-  const pts = Math.round(T.value * 0.35 + t * 60 + (R.spinIn ? R.spinIn / 90 * 80 : 0) + R.ups * 70 + R.press * 90 + turn * (R.butter ? 0.8 : 0.5));
+  const pts = Math.round(T.value * 0.35 + t * 60 + (R.spinIn ? R.spinIn / 90 * 80 : 0) + (R.lip ? 60 : 0) + R.ups * 70 + R.press * 90 + turn * (R.butter ? 0.8 : 0.5));
   const label = parts.join(' + ');
   addTrickPoints(pts, `${label.charAt(0).toUpperCase() + label.slice(1)} on the ${T.name.toLowerCase()}! ${t.toFixed(1)} s`, 'rail');
 }
@@ -15008,9 +15034,13 @@ function railPhysics(dt) {
     let rot = q ? q * Math.PI / 2 : st ? st * Math.PI / 2 : 0;
     if (Math.abs(q) % 2 === 0 && q) rot = q * Math.PI / 2;
     const spinName = Math.abs(q) * 90;
+    // Lipslide: kommer du inn fra siden og vrir deg så halene går over railen først (ikke tuppene). Enden som leder i siste
+    // kvarte runde av vridningen er tuppene ved 90 on og halene ved 270 on. o.px/o.pz peker til venstre for railen.
+    const latV = v.x * o.px + v.z * o.pz, lead = Math.abs(q) % 4 === 3 ? -1 : 1;
+    const lip = Math.abs(Math.sin(rot)) > 0.7 && Math.abs(latV) > Math.max(0.6, 0.08 * hsp) && Math.sign(rot) * Math.sign(latV) * lead < 0;
     // Skiene settes ikke på plass med en gang: de starter i vinkelen du kom inn med, og fjæra drar dem til nærmeste kvarte runde
     const rot1 = !sk.ground ? rot + clamp(angW(spinIn - q * Math.PI / 2), -0.5, 0.5) : rot;
-    sk.railS = { rot: rot1, rotT: rot, rot0: rot, maxQ: 0, butter: false, holdT: 0, ups: 0, press: 0, pressEnd: null, lastSt: st, spinIn: spinName, style0: quarterName(rot), jumpHeld: !!I.jump };
+    sk.railS = { rot: rot1, rotT: rot, rot0: rot, maxQ: 0, butter: false, holdT: 0, ups: 0, press: 0, pressEnd: null, lastSt: st, spinIn: spinName, style0: lip ? 'lipslide' : quarterName(rot), lip, jumpHeld: !!I.jump };
     if (!sk.ground) { jlTouch(v.y, 'rail'); jlQ('rail'); }
     sk.rail = o; sk.railT = 0; sk.ground = true; sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.off = null; sk.loadOn = false; sk.load = 0; sk.grab = null; sk.railRot = rot;
     // Innlåsingen: knærne tar imot, hardere jo mer fart du har nedover når skiene treffer
@@ -15315,7 +15345,7 @@ function jibKit() {
   return JIB;
 }
 const JC = { steel: [0.6, 0.63, 0.67], post: [0.95, 0.45, 0.1], dark: [0.13, 0.15, 0.17], black: [0.055, 0.06, 0.065], blue: [0.1, 0.33, 0.8], red: [0.78, 0.13, 0.12], green: [0.13, 0.52, 0.3], orange: [0.94, 0.45, 0.08],
-  yellow: [0.95, 0.74, 0.14], pink: [0.86, 0.2, 0.5], white: [0.93, 0.95, 0.97], snow: [0.94, 0.96, 0.99], concrete: [0.66, 0.68, 0.7], wood: [0.42, 0.3, 0.2] };
+  yellow: [0.95, 0.74, 0.14], pink: [0.86, 0.2, 0.5], white: [0.93, 0.95, 0.97], snow: [0.94, 0.96, 0.99], concrete: [0.66, 0.68, 0.7], wood: [0.42, 0.3, 0.2], teal: [0.08, 0.58, 0.62] };
 const JCYL = (r, l, n = 14) => { const g = new THREE.CylinderGeometry(r, r, l, n); g.rotateX(Math.PI / 2); return g; };
 const J_ID = new THREE.Matrix4();
 // Flater satt sammen av firkanter (hjørnene i rekkefølge rundt), med flate normaler. Med colOf får hvert hjørne sin farge.
