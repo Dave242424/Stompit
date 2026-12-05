@@ -463,7 +463,8 @@ function railPhysics(dt) {
     const release = sk.loadOn && !held, atEnd = u > T.len || u < -0.5 || along < 0.8;
     if (atEnd || release) {
       const jumped = release || sk.loadOn, ld = sk.loadOn ? sk.load : 0;
-      if (jumped) v.y += 2.6 + 2.6 * ld;
+      // Pop av railen: som en ollie fra snøen, men litt mindre (du står på en smal stang): 1,5–2,8 m/s, høyst 40 cm opp
+      if (jumped) v.y += 1.5 + 1.3 * ld;
       sk.loadOn = false; sk.load = 0;
       railLeave(o, jumped, ld);
       return true;

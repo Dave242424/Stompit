@@ -647,7 +647,8 @@ const _aw = { f: new THREE.Vector3(), d: new THREE.Vector3(), u: new THREE.Vecto
   S: [0, 1].map(() => new THREE.Vector3()), W: [0, 1].map(() => new THREE.Vector3()), fw: [0, 1].map(() => new THREE.Vector3()), lat: [0, 1].map(() => new THREE.Vector3()) };
 // Parametrene som glir mot målet hver ramme
 const AP_KEYS = ['lean', 'curl', 'tw', 'roll', 'hipY', 'hipZ', 'th0', 'kn0', 'ab0', 'yaw0', 'th1', 'kn1', 'ab1', 'yaw1', 'ly', 'spot', 'nod'];
-const AP_REST = { lean: 0.42, curl: 0.12, tw: 0, roll: 0, hipY: 0.85, hipZ: -0.07, th0: 1.05, kn0: 1.27, ab0: 0.03, yaw0: 0, th1: 1.05, kn1: 1.27, ab1: 0.03, yaw1: 0, ly: 0, spot: 0, nod: 0 };
+const AP_LEG = new Set(['th0', 'kn0', 'th1', 'kn1']);
+const AP_REST = { lean: 0.5, curl: 0.14, tw: 0, roll: 0, hipY: 0.96, hipZ: -0.05, th0: 0.72, kn0: 0.98, ab0: 0.03, yaw0: 0, th1: 0.72, kn1: 0.98, ab1: 0.03, yaw1: 0, ly: 0, spot: 0, nod: 0 };
 // Hver parameter er en fjær med litt for lite demping, som muskler og ledd: kroppen går litt forbi målet og svinger
 // tilbake (overshoot og follow-through), i stedet for å gli stivt dit. [stivhet (rad/s), demping (1 = ingen overshoot)]
 // Overkroppen er tyngre og tregere, beina raskere, hodet raskt og nesten uten svai.
@@ -704,10 +705,11 @@ function airArm(i, poleDir) {
 // Målet for kroppen nå: rolig i lufta, kompakt i skruer og saltoer, egne stillinger for grabs og stiltriks
 function airTarget(o) {
   const p = Object.assign({}, AP_REST), tk = o.tk;
-  // Kompakt: knærne opp, ryggen rundere, hofta litt bak
-  // Skiene ligger litt tupp opp i rolig luft
-  p.lean = lerp(0.42, 0.54, tk); p.curl = lerp(0.12, 0.32, tk); p.hipY = lerp(0.85, 0.84, tk); p.hipZ = lerp(-0.07, -0.09, tk);
-  p.th0 = p.th1 = lerp(1.05, 1.65, tk); p.kn0 = p.kn1 = p.th0 + BOOT_LEAN + lerp(-0.08, 0.05, tk); p.ab0 = p.ab1 = lerp(0.03, 0.07, tk);
+  // Åpen (tk 0): atletisk og klar for landingen, med knærne halvveis bøyd, brystet fram over knærne og hofta høyt, ikke
+  // sittende på en stol. Kompakt (tk 1): knærne opp mot brystet, ryggen rundere, hofta litt bak.
+  // Hofta flyttes opp når beina strekkes, så støvlene blir der de var. Skiene ligger litt tupp opp i rolig luft.
+  p.lean = lerp(0.5, 0.6, tk); p.curl = lerp(0.14, 0.34, tk); p.hipY = lerp(0.96, 0.84, tk); p.hipZ = lerp(-0.05, -0.09, tk);
+  p.th0 = p.th1 = lerp(0.72, 1.65, tk); p.kn0 = p.kn1 = p.th0 + BOOT_LEAN + lerp(-0.04, 0.05, tk); p.ab0 = p.ab1 = lerp(0.03, 0.07, tk);
   // Overkroppen leder skruen, hodet ser dit du skal
   // Skuldrene leder skruen tydelig (rundt 30 grader foran hofta i full fart), og hofta og skiene følger etter
   p.tw = o.spinK * 0.5; p.spot = o.spot != null ? o.spot : o.spinK * 0.6; p.nod = o.nod || 0;
@@ -792,10 +794,15 @@ function airPose(dt, inAir) {
   for (const key of AP_KEYS) if (!Number.isFinite(A.p[key])) A.p[key] = AP_REST[key];
   const nod = nodAll, tg = G ? airTarget({ tk: 1, spinK, nod, spot, grab: G, tweak: A.twk }) : null, ts = A.sid ? airTarget({ tk: tkE, spinK, nod, spot, style: A.sid, twSide: A.twSide }) : null;
   const p = A.p, pv = A.pv || (A.pv = {}), sdt = Math.min(dt, 1 / 30);
+  // Skiene følger banen (sk.airPitch i skiBody), men overkroppen holder seg nærmere loddrett: tuppene opp etter kanten
+  // gir ikke bakoverlent kropp, og ned mot landingen står du omtrent vinkelrett på bakken. Med tuppene opp er beina også
+  // strakere (lår og legg like mye, så skia ligger likt mot leggen), så du ikke ser ut som du sitter bak skiene.
+  const pc = inAir ? clamp(sk.airPitch || 0, -0.8, 0.8) : 0, pUp = 0.5 * Math.min(0, pc);
   for (const key of AP_KEYS) {
     let v = base[key];
     if (tg) v = lerp(v, tg[key], A.gk * land + A.gk * (1 - land) * 0.5);
     if (ts) v = lerp(v, ts[key], A.sk);
+    if (key === 'lean') v -= 0.7 * pc; else if (AP_LEG.has(key)) v += pUp;
     const [w, z] = AP_SPRING[key];
     pv[key] = (Number.isFinite(pv[key]) ? pv[key] : 0) + ((v - p[key]) * w * w - (pv[key] || 0) * 2 * z * w) * sdt;
     p[key] += pv[key] * sdt;
@@ -863,15 +870,15 @@ function airPose(dt, inAir) {
     }
     for (let i = 0; i < 2; i++) if (!grabH[i]) { const s = i ? -1 : 1; W.t.copy(W.S[i]).addScaledVector(W.X, s * 0.4).addScaledVector(W.Du, -0.02).addScaledVector(W.F, 0.12); W.W[i].lerp(W.t, gw); }
   }
-  // Stavene henger etter: i skruer slenges de utover og blir liggende litt bak rotasjonen (en treg fjær etter skruen)
+  // Stavene henger litt etter i skruer (en treg fjær etter skruen), men holdes inntil kroppen: ingen rotorblader
   const swT = inAir ? clamp(sk.spinV / 6, -1.2, 1.2) : 0;
   A.swV = (A.swV || 0) + ((swT - (A.sw || 0)) * 49 - (A.swV || 0) * 7) * sdt; A.sw = (A.sw || 0) + A.swV * sdt;
   const sw = A.sw, aw0 = Math.min(1, Math.abs(sw));
   for (let i = 0; i < 2; i++) {
     const s = i ? -1 : 1;
     // Stavene peker bakover langs skiene og ned (regnet fra beina, ikke overkroppen: lener du deg fram, skal de ikke peke
-    // opp bak deg). I skruer slenges de ut til siden.
-    W.u.set(s * (0.14 + aw0 * 0.55), (grabH[i] ? -0.35 : -0.62) + aw0 * 0.22, -0.8 + s * sw * 0.45);
+    // opp bak deg). I skruer glir de bare litt ut og etter.
+    W.u.set(s * (0.14 + aw0 * 0.12), (grabH[i] ? -0.35 : -0.62) + aw0 * 0.06, -0.8 + s * sw * 0.18);
     airArm(i, W.u);
   }
   // Bland med bakkeposituren

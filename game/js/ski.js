@@ -252,14 +252,14 @@ function landTrick(vn = 0) {
 }
 // Hvor lenge til du lander: fritt fall ned til bakken der du vil være da
 // Følger kastebanen i små steg til den treffer bakken, så bordet under et hopp ikke lures for landingen.
-// Svaret huskes for samme øyeblikk i lufta, så det kan spørres flere ganger per steg.
+// Svaret huskes for samme øyeblikk i lufta, så det kan spørres flere ganger per steg. Stedet du lander, blir i sk.alX og sk.alZ.
 const skiTips = {};
 function airLeft() {
   const p = sk.pos, v = sk.vel;
   if (sk.alAt === sk.air && sk.alVal != null && sk.alPos === p.x + p.z) return sk.alVal;
   let x = p.x, y = p.y, z = p.z, vy = v.y, t = 0;
   for (let k = 0; k < 90; k++) { const d = 0.05; x += v.x * d; z += v.z * d; vy -= 9.81 * d; y += vy * d; t += d; if (y <= hS(x, z)) break; }
-  sk.alAt = sk.air; sk.alPos = p.x + p.z; sk.alVal = t;
+  sk.alAt = sk.air; sk.alPos = p.x + p.z; sk.alVal = t; sk.alX = x; sk.alZ = z;
   return t;
 }
 function skiPhysics(dt) {
@@ -445,11 +445,12 @@ function skiPhysics(dt) {
     // Triks: S = backflip, W = frontflip, A/D = skru. Rotasjonen fortsetter når du slipper.
     if (!Gr.tricks && (brake || tuck) && !sk.trickHint) { sk.trickHint = true; flash('No tricks on ' + Gr.name.toLowerCase(), 'Switch to skis, snowboard or bike with G', 1.6); }
     if (Gr.tricks && !sk.akja && !(sk.comp && sk.comp.kind === 'cross')) {
-      // Taster du holdt da du tok av (hukk, brems eller sving), teller ikke før du slipper og trykker på nytt.
+      // Taster du holdt da du tok av (hukk, brems eller sving), teller ikke før du slipper og trykker på nytt. Unntaket er
+      // satsen uten hjelp (Space + A/D eller W/S): da fortsetter rotasjonen så lenge du holder tastene videre.
       const th = I.th;
       // Q og E låses ikke: holder du Q fra bakken (staking) inn i lufta, blir det et grep med en gang
       if (sk.air <= dt + 1e-9) sk.lock = th ? { b: I.brake, t: I.tuck, s: !!steer, g: skidKey && sk.hG, q: false, e: false }
-        : { b: brake && sk.hB > 0.4, t: tuck && sk.hT > 0.4, s: !!steer && sk.hS > 0.25, g: skidKey && sk.hG, q: false, e: false };
+        : { b: brake && sk.hB > 0.4 && !(sk.airL && sk.airL.setF > 0), t: tuck && sk.hT > 0.4 && !(sk.airL && sk.airL.setF < 0), s: !!steer && sk.hS > 0.25 && !(sk.airL && sk.airL.setS), g: skidKey && sk.hG, q: false, e: false };
       const Lk = sk.lock || {}; if (!I.brake) Lk.b = false; if (!I.tuck) Lk.t = false; if (!steer) Lk.s = false; if (!skidKey) Lk.g = false; if (!I.pole) Lk.q = false; if (!I.grabE) Lk.e = false;
       const qRaw = I.pole && !Lk.q, eK = !!I.grabE && !Lk.e, qK = qRaw && sk.gear === 'ski';
       // Retningene som velger grep og stil. Tohåndsstyring: W/S/A/D griper direkte i lufta (venstre hånd), mens høyre hånd
@@ -570,6 +571,7 @@ function camOverRocks(x, z) {
   }
   return y;
 }
+const _kFrame = new Set();
 function skiFrame(dt) {
   // Repris: verden står stille mens opptaket spilles av
   if (RP.on) { replayFrame(dt); return; }
@@ -578,7 +580,15 @@ function skiFrame(dt) {
   if (sk.wing) { wingFrame(dt); return; }
   if (shoot) stepShoot(dt);
   const steps = Math.min(12, Math.ceil(dt * 120));
-  if (!(sk.comp && sk.comp.done)) for (let i = 0; i < steps; i++) skiPhysics(dt / steps);
+  if (!(sk.comp && sk.comp.done)) {
+    // Ble en tast trykket eller sluppet i løpet av bildet, får hvert fysikksteg tastene slik de var midt i steget
+    const t1 = performance.now(), t0 = t1 - dt * 1000;
+    if (KEYLOG.length && KEYLOG[KEYLOG.length - 1].t > t0) {
+      const k0 = _kFrame; k0.clear(); keys.forEach(k => k0.add(k));
+      for (let i = 0; i < steps; i++) { keysAt(t0 + (i + 0.5) / steps * (t1 - t0), k0, keys); skiPhysics(dt / steps); }
+      keys.clear(); k0.forEach(k => keys.add(k));
+    } else for (let i = 0; i < steps; i++) skiPhysics(dt / steps);
+  }
   jlFrame();
   stepComp(dt); compFrame(dt); missionFrame(dt); flowFrame(dt);
   skiCam(dt, skiBody(dt)); rpRecord(dt); stepDrift(dt); stepTracks(dt); groomDriveStep(dt); frCam(dt); peopleFrame(dt);
@@ -609,7 +619,17 @@ function skiBody(dt) {
   m.position.set(p.x, sk.ride ? p.y : Math.max(p.y, hAt(p.x, p.z) - 0.05) + sk.yOff, p.z);
   const n = sk.ground && !sk.rail ? nS(p.x, p.z) : { x: 0, y: 1, z: 0 };
   const fx = Math.sin(sk.psi), fz = Math.cos(sk.psi);
-  const pitch = Math.atan((n.x * fx + n.z * fz) / Math.max(n.y, 0.2));
+  let pitch = Math.atan((n.x * fx + n.z * fz) / Math.max(n.y, 0.2));
+  // I lufta følger skiene banen, og det siste stykket legges de etter bakken der du lander, slik en skiløper treffer
+  // landingen. På vei opp peker skiene bare halvt så bratt som banen (switch: halene): skiløperen legger dem inn under seg.
+  // Skrur du, skrur kroppen rundt denne vinklingen.
+  if (!sk.ground && !sk.rail && !sk.ride && !sk.jump && !sk.wing && !sk.akja && sk.crash <= 0) {
+    const vf = sk.vel.x * fx + sk.vel.z * fz, tl = airLeft(), e = 1.2;
+    const pa = -Math.atan2(sk.vel.y, Math.abs(vf)) * (vf < 0 ? -1 : 1), path = clamp(sk.vel.y > 0 ? 0.5 * pa : pa, -0.7, 0.7) * smooth(2, 6, Math.abs(vf));
+    const land = Math.atan(clamp((hS(sk.alX - fx * e, sk.alZ - fz * e) - hS(sk.alX + fx * e, sk.alZ + fz * e)) / (2 * e), -1.2, 1.2));
+    sk.airPitch = lerp(sk.airPitch ?? pitch, lerp(land, path, smooth(0.15, 0.55, tl)), 1 - Math.exp(-7 * dt));
+    pitch = sk.airPitch;
+  } else sk.airPitch = pitch;
   const sp = sk.vel.length(), P = sk.pose, sit = !!(sk.ride && !onGroundLift(sk.ride.L.type) && sk.ride.L.type !== 'tram') || !!(sk.jump && sk.jump.phase === 'gate') || !!(sk.soft && sk.crash > 0);
   // W i svingen med simulering er vekt fram, ikke full hukk
   const atk = simOn() && sk.sim && sk.ground && sk.tuck && Math.abs(sk.steer) > 0.3;
@@ -638,7 +658,8 @@ function skiBody(dt) {
   if (simV) simPose(dt, P);
   // Tråkkemaskinen lener seg ikke inn i svingen: den følger bare terrenget på tvers
   else if (sk.gear === 'groomer' && !sk.ride) { const n = nS(sk.pos.x, sk.pos.z), c = Math.cos(sk.psi), s = Math.sin(sk.psi); P.lean = lerp(P.lean, -Math.asin(clamp(n.x * c - n.z * s, -0.6, 0.6)), 1 - Math.exp(-6 * dt)); }
-  else P.lean = lerp(P.lean, sk.ride ? 0 : -sk.steer * clamp(sp / 14, 0.15, 1) * 0.55, 1 - Math.exp(-6 * dt));
+  // I lufta lener ikke kroppen inn i noen sving: A/D er skru der, og skruen går rundt en loddrett akse
+  else P.lean = lerp(P.lean, sk.ride || (!sk.ground && !sk.rail) ? 0 : -sk.steer * clamp(sp / 14, 0.15, 1) * 0.55, 1 - Math.exp(-6 * dt));
   // Balansen på railen: vippingen er en fjær som dyttes av små ujevnheter (mest på smale rails), og kroppen retter
   // den opp med hofta og armene. Switch-ups gir et lite hopp i knærne, og overkroppen leder vridningen.
   if (sk.rail && sk.railS && sk.crash <= 0) {
@@ -675,9 +696,10 @@ function skiBody(dt) {
   SKP.upright = simV ? P.lean * 0.46 : 0;
   // Kroppsspråk: hodet ser ned mot landingen, armene balanserer i lufta, hånda streifer snøen i dype svinger
   const inAir = !sk.ground && !sk.ride && !sk.rail && sk.crash <= 0, k8 = 1 - Math.exp(-8 * dt);
-  // Armene ut: når kroppen åpner seg for å bremse rotasjonen, og når du vakler etter en landing (mest mens du redder den)
+  // Armene ut: når kroppen åpner seg for å bremse rotasjonen, og når du vakler etter en landing (mest mens du redder den).
+  // Mens du skrur, holdes de inntil kroppen.
   const AL = sk.airL, rotL = AL && (Math.abs(AL.f) > 0.3 || Math.abs(AL.s) > 0.3);
-  const aoT = inAir && rotL && !sk.jump ? (1 - AL.tuck) * 0.75 + (AL.ext || 0) * 0.35 : sk.rail && sk.railS ? 0.35 + Math.min(0.55, Math.abs(sk.railS.bal || 0) * 3) + Math.abs(P.press || 0) * 0.3 : sk.wobble > 0 && sk.ground ? (sk.save ? 0.9 : 0.45) + 0.35 * Math.sin(P.t * 9) : Math.min(0.6, (P.ab || 0) * 1.2);
+  const aoT = inAir && rotL && !sk.jump ? (AL.ext || 0) * 0.55 : sk.rail && sk.railS ? 0.35 + Math.min(0.55, Math.abs(sk.railS.bal || 0) * 3) + Math.abs(P.press || 0) * 0.3 : sk.wobble > 0 && sk.ground ? (sk.save ? 0.9 : 0.45) + 0.35 * Math.sin(P.t * 9) : Math.min(0.6, (P.ab || 0) * 1.2);
   SKP.armOut = lerp(SKP.armOut || 0, aoT, k8);
   // Armene på ski: hengende i rolig kjøring, opp foran brystet i svinger i fart (og i skrens og stopp), etter hvor krapp svingen
   // er og hvilken vei den går. På railen og i lufta er de halvveis oppe (resten styres av balansen og luftposituren).

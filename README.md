@@ -41,15 +41,15 @@ Spillet må serveres over http og ikke åpnes som fil, fordi kartene (`maps/`), 
 - `mountain.js`: Stomp Mountain (løyper, heiser, parken, kartet og startstedene).
 - `mtnmap3d.js`: kartet over Stomp Mountain i 3D, med en egen liten renderer som bare tegner når kameraet flyttes. På Low-grafikk brukes det flate kartet.
 - `ski.js`: skifysikk, landing og fall, kamera og kroppsstilling. Hvert bilde går gjennom `skiFrame`.
-- `physics.js`: svingene, simuleringen og triksene i lufta (`airRot`, `airRotHelp`). Bratthet styrer carvingen: i bratt terreng carver skiene rent, i slake bakker skrenser harde svinger mer, og i høy fart er buen så lang som balansen bærer (radius v² / (g tan kanten)). Med hjelp skrur kroppen så lenge du holder A/D: et kort trykk vrir bare skiene litt (du lander i en ny retning), 0,3 s gir 180 og 0,7 s 360, og holder du nesten hele lufta på et proffhopp, blir det 1440 (høyeste fart 17 rad/s, rundt 970 grader i sekundet). Korkene følger skruen: høyst én per 450 grader, og en dobbel krever at du holder salto-tasten minst 0,3 s. Svinger du rett før kanten, blir det ingen skru: satsen settes med Space + A/D.
-- `tricks.js`: lading, pop, press og butter.
+- `physics.js`: svingene, simuleringen og triksene i lufta (`airRot`, `airRotHelp`). Bratthet styrer carvingen: i bratt terreng carver skiene rent, i slake bakker skrenser harde svinger mer, og i høy fart er buen så lang som balansen bærer (radius v² / (g tan kanten)). Standard er uten hjelp (`airRotFree`): kroppen skrur og salter så lenge du holder A/D eller W/S, og når du slipper, åpner den seg og bremser med fast styrke (40 rad/s² i skru, 30 i salto). Der den stopper, lander du, og landingen er ren innenfor 17 grader. Skruen går i ekte fart: rundt 250 grader i sekundet åpen, opp mot 630 når du har holdt i 0,85 s, og ladet pop gir 10 % mer (ingen lading 10 % mindre), så 1080 på proffhoppet krever ladet pop. Tastene leses med tidspunktet de ble trykket og sluppet, så slippet treffer like presist i 18 som i 60 bilder i sekundet. Med hjelp (`airRotHelp`, i innstillingene) fullfører kroppen til nærmeste halve runde når du slipper: rundt 0,8 s hold gir 360, 1 s 540 og 1,25 s 720, holdt nesten hele lufta på proffhoppet 900, og 1080 med ladet pop. Korkene følger skruen: høyst én per 450 grader, og en dobbel krever at du holder salto-tasten minst 0,3 s. Svinger du rett før kanten, blir det ingen skru: satsen settes med Space + A/D. I lufta følger skiene banen og legges etter landingsbakken det siste stykket (`skiBody`, `sk.airPitch`).
+- `tricks.js`: lading, pop, press og butter. En ollie løfter kroppen som en ekte: rundt 20 cm for et kort trykk og 50 cm med full lading, og ladet pop fra hoppkanten gir høyst 0,9 m/s ekstra. Hjelpenivået (`trickMode`) er uten hjelp som standard.
 - `jumplog.js`: hopploggen. Måler hvert hopp (lufttid, rotasjonsfart, når rotasjonen er ferdig, nedslaget og hakk i bildetakten). Panelet slås på med «Show jump data» i innstillingene, og knappen kopierer loggen. Testene leser `JL.last`.
 - `park.js`: parkelementer (hopp, rails, rollers og halfpipe), railfysikk og trikspoeng. På railen gir A/D switch-ups, holdt A/D snurrer videre (spin), Shift + W/S med A/D er butter, og A/D eller W/S mens du lader med Space gir skru eller salto av. Kommer du inn fra siden og vrir deg så halene går over railen først, er det en lipslide, og skrur du av den andre veien av den du vred deg på railen, er det en pretzel. Kink-up box (`kinkbox`) bøyer opp i enden og kaster deg opp i lufta. Du kommer på railen ovenfra: uten snøkant opp til den tar skiløperen et lite hopp selv med hjelp (uten hjelp må du poppe), og du trekkes mykt inn fra høyst 0,6 m til siden og 35 grader på skrå. En slide bremser mer enn en 50-50, og plast glir bedre enn stål og tre. Lander du på railen med salto eller cork, står den i navnet («Backflip on»).
 - `jibs.js`: hvordan rails og bokser ser ut, og snøen i parken.
 - `lotta.js`: Lotta, hinderet i løypene på fjellet (ramler du på henne, faller du; tett forbi eller over gir flow).
 - `flow.js`: flow-komboen (kjede, ganger, hype og Send it) og HUD-en for den.
 - `body.js`: kroppen med skjelett, stoffshaderen og korrigeringene (`morphInfluence`).
-- `skifx.js`: modellen av skiløperen, stillingene, stavfysikken (`poleDyn`) og stillingene i lufta. Mute legger skiene i kryss (cross mute), og etter store hopp går kroppen dypt ned i landingen.
+- `skifx.js`: modellen av skiløperen, stillingene, stavfysikken (`poleDyn`) og stillingene i lufta (`airPose`): atletisk og klar for landingen i rolig luft, kompakt i skruen med armer og staver inntil kroppen, og overkroppen nær loddrett selv når skiene følger banen. Mute legger skiene i kryss (cross mute), og etter store hopp går kroppen dypt ned i landingen.
 - `audio.js`, `sfxsynth.js`, `zzfx.js`, `music.js`: lydeffekter, lyder laget som bølgeformer (rail og landing), små lyder fra lydgeneratoren i ZzFX (heisen og utstyret) og musikk.
 - `hud.js`, `ui.js`: HUD, menyer og innstillinger.
 - `presets.js`: de faste løypene og rennene.
@@ -84,10 +84,10 @@ Scenariene er:
 | `boot` | Oppstart. |
 | `mountain` | Stomp Mountain. |
 | `kart3d` | 3D-kartet: nettet, tegningen, klikk, zoom, snu og byttet til det flate kartet. |
-| `tricks`, `tricks_mid`, `tricks_real` | Triks på alle tre hjelpenivåene. Med hjelp skal rotasjonen gå fort nok (hopploggen) og være ferdig før landingen. |
-| `flow` | Flow-komboen og at snøen er lik hver gang. |
+| `tricks`, `tricks_mid`, `tricks_real` | Triks på alle tre hjelpenivåene: trikset blir så stort som holdet, og landingen er ren. Med hjelp skal rotasjonen gå i ekte fart (hopploggen) og være ferdig før landingen. Uten hjelp slipper løperen når kroppen vil gli akkurat til målet. |
+| `flow` | Flow-komboen (med full hjelp, så railene tas uten railteknikk) og at snøen er lik hver gang. |
 | `rails` | Pop og triks av rails, spin på railen og skru av railen mens du lader. |
-| `jibtriks` | Lipslide, pretzel, luft av boksen med knekk, og 1440 på proffhoppet med skru holdt nesten hele lufta. |
+| `jibtriks` | Lipslide, pretzel, luft av boksen med knekk, og på proffhoppet med skru holdt nesten hele lufta: 900, og 1080 med ladet pop. |
 | `carving` | De samme harde svingene i en slak og en bratt bakke: rent carvet i det bratte, mer skrens i det slake. |
 | `poles` | Stavfysikken. |
 | `skier` | Skiløperen fra Blender: skjelettet følger kroppen i alle stillinger. |

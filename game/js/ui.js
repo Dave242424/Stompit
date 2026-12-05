@@ -728,7 +728,7 @@ function initUI() {
       if (e.code === 'Enter' || e.code === 'Escape') { const b = $('modal').querySelector('[data-primary]'); b && b.click(); } return; }
     if (mode === 'ski') {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash', 'Quote'].includes(e.code)) e.preventDefault();
-      keys.add(e.code); if (!e.repeat) skiKeyDown(e.code); return;
+      keys.add(e.code); if (!e.repeat) { keyLog(e.code, true, e.timeStamp); skiKeyDown(e.code); } return;
     }
     if (e.target && e.target.closest && e.target.closest('#panel input')) return;
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoLast(); return; }
@@ -759,8 +759,8 @@ function initUI() {
     else if (e.code === 'KeyH') setMenus(document.body.classList.contains('menus-hidden'));
     else if (e.code === 'Digit1') setSpeed(1); else if (e.code === 'Digit2') setSpeed(2); else if (e.code === 'Digit3') setSpeed(3); else if (e.code === 'Digit4') setSpeed(4);
   });
-  window.addEventListener('keyup', e => { keys.delete(e.code); if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && tool.spin) spinEnd(); if ((e.code === 'AltLeft' || e.code === 'AltRight') && tool.spin) tool.hoverKey = null; });
-  window.addEventListener('blur', () => { keys.clear(); touchKeys.clear(); if (tool.spin && !tool.spin.sticky) spinEnd(); });
+  window.addEventListener('keyup', e => { keys.delete(e.code); keyLog(e.code, false, e.timeStamp); if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && tool.spin) spinEnd(); if ((e.code === 'AltLeft' || e.code === 'AltRight') && tool.spin) tool.hoverKey = null; });
+  window.addEventListener('blur', () => { keys.clear(); KEYLOG.length = 0; touchKeys.clear(); if (tool.spin && !tool.spin.sticky) spinEnd(); });
 }
 // Startpunkt like under en fjelltopp, i den slakeste retningen nedover
 function peakSpot(pk) {
@@ -967,7 +967,7 @@ function showSettings() {
       <label class="toggle big"><input type="checkbox" id="set-fp" ${sk.cam === 'first' ? 'checked' : ''}><span><b>First person on skis</b><br><small>The camera sits in your helmet. You can also switch with C while skiing.</small></span></label>
       <label class="toggle big"><select id="set-gfx" aria-label="Graphics"><option value="auto"${gfxAuto ? ' selected' : ''}>Auto (now ${GFX[gfxLevel].label})</option>${Object.entries(GFX).map(([k, v]) => `<option value="${k}"${!gfxAuto && gfxLevel === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select><span><b>Graphics</b><br><small>Shadows, light and image quality. Auto adjusts the resolution and level to keep the game smooth on your machine. Pick a level to lock it.</small></span></label>
       <label class="toggle big"><select id="set-phys" aria-label="Ski physics"><option value="sim"${physMode === 'sim' ? ' selected' : ''}>Simulation</option><option value="arcade"${physMode === 'arcade' ? ' selected' : ''}>Arcade</option></select><span><b>Ski physics</b><br><small>Simulation: A/D tips the skis onto their edges and they carve an arc. Too much speed or ice and they skid. Arcade: simpler steering that turns right away.</small></span></label>
-      <label class="toggle big"><select id="set-tricks" aria-label="Trick help"><option value="easy"${trickMode === 'easy' ? ' selected' : ''}>Full help</option><option value="mid"${trickMode === 'mid' ? ' selected' : ''}>Some help</option><option value="real"${trickMode === 'real' ? ' selected' : ''}>No help</option></select><span><b>Trick help</b><br><small>Full help: hold A/D or S/W to charge the trick (each moment you hold adds a half spin or a flip, as far as the jump allows). Let go, and the body spins at an even pace and lands it. Some help: the same, but only at the lip and just after. No help: real momentum, you time it all yourself.</small></span></label>
+      <label class="toggle big"><select id="set-tricks" aria-label="Trick help"><option value="real"${trickMode === 'real' ? ' selected' : ''}>No help</option><option value="mid"${trickMode === 'mid' ? ' selected' : ''}>Some help</option><option value="easy"${trickMode === 'easy' ? ' selected' : ''}>Full help</option></select><span><b>Trick help</b><br><small>No help: hold A/D to spin and S/W to flip, let go to stop. Where your body stops is how you land. Some help: let go and the body finishes the rotation and lands it, but you start tricks at the lip or just after. Full help: the same at any time, with more room on the landing.</small></span></label>
       <label class="toggle big"><select id="set-skis" aria-label="Skis">${Object.entries(SKI_TYPES).map(([k, v]) => `<option value="${k}"${skiType === k ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select><span><b>Skis</b><br><small>${Object.values(SKI_TYPES).map(v => `<b>${esc(v.name)}:</b> ${esc(v.desc)}`).join('<br>')}</small></span></label>
       <label class="toggle big"><select id="set-sens" aria-label="Rotation speed in the air">${[[0.75, 'Calm'], [1, 'Normal'], [1.3, 'Fast']].map(([v, n]) => `<option value="${v}"${(st.trickSens || 1) === v ? ' selected' : ''}>${n}</option>`).join('')}</select><span><b>Rotation speed in the air</b><br><small>How fast flips, spins and corks rotate while you hold the key. Choose calm if the tricks spin too fast.</small></span></label>
       <label class="toggle big"><input type="checkbox" id="set-rpbtn" ${rpBtnOn ? 'checked' : ''}><span><b>Offer replays</b><br><small>After a crash or a big trick a Replay button shows for a few seconds. Tap ✕ to close it. Turn it off here; V still plays the replay.</small></span></label>

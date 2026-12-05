@@ -8,12 +8,13 @@ const OFFAXIS = {
   misty: { name: 'misty', amp: 2.0, ax: [1, 0, -0.55], sign: 1 },
   bio: { name: 'bio', amp: 1.9, ax: [1, 0, -0.8], sign: 1 },
 };
-// Hjelp i triksene: easy (full hjelp, standard), mid (litt hjelp) eller real (ingen). Fysikken er den samme i alle tre:
-// rotasjonen settes i satsen og kroppen har rotasjonsmoment (se airRot i physics.js). Hjelpen avgjør om du kan starte en
-// rotasjon midt i lufta, hvor mye kroppen selv treffer landingen, og hvor mye slingringsmonn landingen har.
-const TRICK_KEY = 'stomp-tricks';
-const trickModeOf = m => m === 'real' || m === 'mid' ? m : 'easy';
-let trickMode = (() => { try { return trickModeOf(localStorage.getItem(TRICK_KEY)); } catch (e) { return 'easy'; } })();
+// Hjelp i triksene: real (ingen hjelp, standard), mid (litt hjelp) eller easy (full hjelp). Uten hjelp skrur og salter du
+// så lenge du holder tasten, og kroppen stopper der den stopper når du slipper: du må selv treffe landingen (airRotFree i
+// physics.js). Med hjelp fullfører kroppen rotasjonen og treffer landingen for deg (airRotHelp), og landingen har mer
+// slingringsmonn. Hjelpen slås på i innstillingene. Ny nøkkel, så alle starter uten hjelp etter omleggingen.
+const TRICK_KEY = 'stomp-tricks-v2';
+const trickModeOf = m => m === 'easy' || m === 'mid' ? m : 'real';
+let trickMode = (() => { try { return trickModeOf(localStorage.getItem(TRICK_KEY)); } catch (e) { return 'real'; } })();
 function setTrickMode(m) { trickMode = trickModeOf(m); try { localStorage.setItem(TRICK_KEY, trickMode); } catch (e) { /* valgfritt */ } }
 const easyTricks = () => trickMode !== 'real';
 // Slingringsmonn i landinger og på rails: 1 med full hjelp, 0,5 med litt, 0 uten
@@ -71,7 +72,9 @@ function chargeJump(dt, I, steer, Gr, n) {
     if (!sk.loadOn) { sk.loadOn = true; sk.load = 0; }
     sk.load = Math.min(1, sk.load + dt / 0.55);
   } else if (sk.loadOn) {
-    const k = (5.6 + 2.2 * sk.load) * (Gr.pop || 1) * (flowSend() ? 1.2 : 1), load = sk.load;
+    // En ekte ollie på ski: et kort trykk løfter kroppen rundt 20 cm (2 m/s), full lading rundt 55 cm (3,3 m/s, 0,67 s i
+    // lufta). Føttene kommer litt høyere, for knærne trekkes opp (se railPhysics: 25 cm slingringsmonn opp på en rail).
+    const k = (2.0 + 1.3 * sk.load) * (Gr.pop || 1) * (flowSend() ? 1.15 : 1), load = sk.load;
     // Hopp rett fra en press: nollie fra tuppen, ollie fra halen
     const pz = sk.press && !sk.press.rail ? sk.press.end : sk.pressGone && (sk.runT || 0) - sk.pressGone.at < 0.3 ? sk.pressGone.end : null;
     if (pz) { sk.popTake = pz === 'nose' ? 'nollie' : 'ollie'; if (sk.press && !sk.press.rail) pressEnd(sk.press); sk.press = null; sk.pressGone = null; }
@@ -80,11 +83,12 @@ function chargeJump(dt, I, steer, Gr, n) {
     takeoff(); sfx('jump'); airStart(load);
   }
 }
-// Pop fra hoppkanten: spensten du har ladet, blir ekstra fart oppover. Gir tilbake hvor mye du hadde ladet.
+// Pop fra hoppkanten: spensten du har ladet, blir ekstra fart oppover. Det er beina som strekkes i satsen, så det gir
+// høyst 0,9 m/s ekstra (noen desimeter høyere), ikke et nytt hopp. Gir tilbake hvor mye du hadde ladet.
 function popOff() {
   if (!sk.loadOn) return 0;
   const load = sk.load;
-  sk.vel.y += 2.4 * load * (gearOf().pop || 1);
+  sk.vel.y += 0.9 * load * (gearOf().pop || 1);
   if (load > 0.85) flash('Perfect pop!', 'You held the charge all the way to the lip', 0.8);
   sk.loadOn = false; sk.load = 0;
   return load;

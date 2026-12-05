@@ -1,6 +1,17 @@
 /* ================= Kamera ================= */
 const camCtl = { tx: -1150, tz: -650, dist: 5600, yaw: -2.25, pitch: 0.5 };
 const keys = new Set();
+// Tastene med tidspunkt (ms, samme klokke som performance.now). Med få bilder i sekundet regnes hvert lille fysikksteg med
+// tastene slik de var akkurat da (se skiFrame), ikke slik de var da bildet startet. Da er det like presist å slippe en
+// skru i 18 bilder i sekundet som i 60.
+const KEYLOG = [];
+function keyLog(code, down, t) { KEYLOG.push({ code, down, t }); if (KEYLOG.length > 64) KEYLOG.splice(0, KEYLOG.length - 64); }
+// Tastene ved tidspunktet t: det som ble trykket etter t, var ikke nede ennå, og det som ble sluppet etter t, var fortsatt nede
+function keysAt(t, base, out) {
+  out.clear(); base.forEach(k => out.add(k));
+  for (let i = KEYLOG.length - 1; i >= 0 && KEYLOG[i].t > t; i--) { const e = KEYLOG[i]; if (e.down) out.delete(e.code); else out.add(e.code); }
+  return out;
+}
 const CAMMIN = 7;
 function applyCam() {
   if (WALK.on) { walkCam(); return; }
