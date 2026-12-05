@@ -32,7 +32,7 @@ Spillet må serveres over http og ikke åpnes som fil, fordi kartene (`maps/`), 
 | `restore.py` | Henter kildekoden tilbake fra en ferdig bygd side, hvis `game/` skulle bli borte. |
 | `tests/` | Tester med Playwright (Chromium). |
 | `tools/` | Verktøy for kartbildet og løypereglene. |
-| `tools/skier/` | Skiløperen i Blender (bpy): `build_skier.py` (kroppen, vektene, korrigerende shape keys → `skiermesh.js`), `build_head.py` (hjelm og briller → `skierhead.js`), `materials.py` (PBR-stoff med noder, bakt til `clothbake.js`). |
+| `tools/skier/` | Skiløperen i Blender 5 (`blender -b --python …`): `fit_body.py` (en ekte kropp fra MakeHuman med tillegget MPFB 2, tilpasset spillets skjelett → `body.blend`), `build_skier.py` (klærne formet utenpå den kroppen, vektene og korrigerende shape keys → `skiermesh.js`; `-- --preview` gir bilder fra fire kanter), `build_head.py` (hjelm og briller → `skierhead.js`), `materials.py` (PBR-stoff med noder, bakt til `clothbake.js`). |
 
 ## De viktigste filene i `game/js`
 

@@ -1,19 +1,21 @@
-# Bygger den nye skiløperkroppen i Blender og skriver den til game/js/skiermesh.js.
-#   /home/user/blender/venv/bin/python tools/skier/build_skier.py [--preview]
-# Kroppen er tre lag: bukse, jakke (med hette og detaljer) og buff. Den er modellert i A-stilling (armene 40° ut, bena litt
-# fra hverandre), og spillet får hvilestillingen til skjelettet sammen med modellen (SKIER_MESH.rest), så bevegelsene styrer
-# den med de samme 15 leddene som før (body.js: BODY_BONES). Teksturkoordinatene følger samme oppsett som den gamle kroppen,
-# så stoffet, glansen og mønstrene i skiløper-editoren virker som før. Skyggen i folder og kanter er bakt inn med Cycles.
+# Bygger skiløperens klær i Blender og skriver dem til game/js/skiermesh.js.
+#   blender -b --python tools/skier/build_skier.py -- [--preview] [--nocorr]
+# Klærne er fire lag: jakke (med detaljer), bukse, buff og hette. Jakka og buksa formes etter en ekte kropp fra MakeHuman
+# (tools/skier/body.blend, laget av fit_body.py), så de sitter utenpå kroppen: skuldre, bryst, sete og lår følger kroppen,
+# og stoffet henger rett der det skal (fra brystet ned over magen, over setefolden, fra kneet ned over støvelen). Modellen er
+# i A-stilling (armene 40° ut), og spillet får hvilestillingen til skjelettet sammen med modellen (SKIER_MESH.rest), så
+# bevegelsene styrer den med de samme 15 leddene som før (body.js: BODY_BONES). Teksturkoordinatene følger samme oppsett som
+# før, så stoffet, glansen og mønstrene i skiløper-editoren virker som før. Skyggen i folder og kanter er bakt inn med Cycles.
 # Koordinater: spillets (x, y opp, z fram). Blender: (x, -z, y).
 import bpy, bmesh, math, sys, os, struct, base64, json
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+ROOT = os.environ.get('STOMP_ROOT') or os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 PREVIEW = '--preview' in sys.argv
 DEBUG = '--debug' in sys.argv
-OUT_JS = os.path.join(ROOT, 'game', 'js', 'skiermesh.js')
-OUT_IMG = os.path.join(ROOT, 'tools', 'skier')
+OUT_JS = os.environ.get('SKIER_OUT') or os.path.join(ROOT, 'game', 'js', 'skiermesh.js')
+OUT_IMG = os.environ.get('SKIER_IMG') or os.path.join(ROOT, 'tools', 'skier')
 
 def g2b(p): return Vector((p[0], -p[2], p[1]))
 def b2g(v): return (v.x, v.z, -v.y)
@@ -27,12 +29,16 @@ TAU = math.pi * 2
 Z0 = -0.03
 P = Vector((0, 1.10, Z0)); C = Vector((0, 1.66, Z0)); Hd = Vector((0, 1.895, Z0))
 ARM = math.radians(40)
+# Skulderleddet: 10 cm under halsroten (C), der det sitter på et ekte menneske
+SY = 1.61
+BODY_BLEND = os.environ.get('MH_BODY') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'body.blend')
+BODY_OB = None
 J = {'P': P, 'C': C, 'Hd': Hd}
 for i, s in ((0, 1), (1, -1)):
     H = Vector((s * 0.1, 1.07, Z0)); A = Vector((s * 0.15, 0.16, Z0))
     K = H + (A - H).normalized() * 0.46
     A = K + (A - K).normalized() * 0.45
-    S = Vector((s * 0.21, 1.61, Z0)); d = Vector((s * math.sin(ARM), -math.cos(ARM), 0))
+    S = Vector((s * 0.21, SY, Z0)); d = Vector((s * math.sin(ARM), -math.cos(ARM), 0))
     E = S + d * 0.3; W = E + d * 0.3
     J.update({f'H{i}': H, f'K{i}': K, f'A{i}': A, f'S{i}': S, f'E{i}': E, f'W{i}': W})
 FWD = Vector((0, 0, 1))
@@ -125,7 +131,8 @@ def weights(layer, p):
         if layer != 'hood':
             for i in (0, 1):
                 d, r, *_ = arm_param(p, i)
-                ai = max(smooth(0.98, 1.2, rho) * smooth(-0.12, 0.0, d), smooth(0.03, 0.12, d) * (1 - smooth(0.14, 0.2, r)))
+                # Skulderkappa (utenfor overkroppen, rett ved skulderen) og selve ermet. Langt fra armen (hofta, jakkekanten) aldri.
+                ai = max(smooth(0.98, 1.2, rho) * smooth(-0.12, 0.0, d) * (1 - smooth(0.15, 0.22, r)), smooth(0.03, 0.12, d) * (1 - smooth(0.14, 0.2, r)))
                 arm[i] = ai; ad[i] = d
         tot_arm = min(1.0, arm[0] + arm[1])
         base = 1 - tot_arm
@@ -181,26 +188,27 @@ def fold(layer, part, p):
         return 0.006 * math.sin(2 * a + yy * 11) * bell(yy - 0.12, 0.22) + 0.004 * math.sin(5 * a + 1.3) * (1 - smooth(-0.2, -0.05, yy))
     if part in (SLV0, SLV1):
         i = part - SLV0; d, r, a, sx, cz = arm_param(p, i)
-        f = -0.012 * bell(d - 0.3, 0.06) * max(0, cz) * (0.5 + 0.5 * math.sin(d * TAU / 0.03))
-        f += 0.0035 * math.sin(d * TAU / 0.05 + 2.2 * math.sin(2 * a + i) + 1.1 * math.sin(3 * a)) * smooth(0.38, 0.48, d) * (1 - smooth(0.52, 0.56, d))
+        f = -0.012 * bell(d - 0.3, 0.06) * max(0, cz) * (0.5 + 0.5 * math.sin(d * TAU / 0.065))
+        f += 0.0035 * math.sin(d * TAU / 0.085 + 2.2 * math.sin(2 * a + i) + 1.1 * math.sin(3 * a)) * smooth(0.38, 0.48, d) * (1 - smooth(0.52, 0.56, d))
         return f
     if part in (LEG0, LEG1):
         i = part - LEG0; d, r, a, sx, cz = leg_param(p, i)
         kb = bell(d - 0.46, 0.07)
-        f = -0.014 * kb * max(0, -cz) * (0.5 + 0.5 * math.sin(d * TAU / 0.036 + 1.2 * sx)) + 0.006 * kb * max(0, cz)
+        f = -0.014 * kb * max(0, -cz) * (0.5 + 0.5 * math.sin(d * TAU / 0.07 + 1.2 * sx)) + 0.006 * kb * max(0, cz)
         f += 0.0045 * smooth(0.64, 0.78, d) * (1 - smooth(0.86, 0.9, d)) * math.sin(d * TAU / 0.09 + 3.2 * math.sin(a + i * 1.7) + 1.4 * math.sin(3 * a + 0.7))
         f += 0.004 * smooth(0.06, 0.16, d) * (1 - smooth(0.34, 0.44, d)) * math.sin(3 * a + d * 16 + i * 2)
         return f
     return 0.0
 
 # ---------- Åpne ender med tykkelse i kanten ----------
-def open_rim(bm, pt, nrm, axis_pt, axis_dir, lip, wall, tag):
+def open_rim(bm, pt, nrm, axis_pt, axis_dir, lip, wall, tag, near=None):
     lay = bm.faces.layers.int.get('rim') or bm.faces.layers.int.new('rim')
     p = g2b(pt); n = g2b(nrm).normalized(); a0 = g2b(axis_pt); ad = g2b(axis_dir).normalized()
-    kill = [f for f in bm.faces if (f.calc_center_median() - p).dot(n) > 0]
+    kill = [f for f in bm.faces if (f.calc_center_median() - p).dot(n) > 0 and (near is None or near(Vector(b2g(f.calc_center_median()))))]
     bmesh.ops.delete(bm, geom=kill, context='FACES')
     if lip <= 0 and wall <= 0: return []
-    bnd = [e for e in bm.edges if e.is_boundary and abs(((e.verts[0].co + e.verts[1].co) * 0.5 - p).dot(n)) < 0.04]
+    bnd = [e for e in bm.edges if e.is_boundary and abs(((e.verts[0].co + e.verts[1].co) * 0.5 - p).dot(n)) < 0.04
+           and (near is None or near(Vector(b2g((e.verts[0].co + e.verts[1].co) * 0.5))))]
     if not bnd: return []
     # Rett kant: punktene i kanten legges i kuttplanet
     for v in set(v for e in bnd for v in e.verts): v.co = v.co - n * (v.co - p).dot(n)
@@ -229,6 +237,16 @@ def open_rim(bm, pt, nrm, axis_pt, axis_dir, lip, wall, tag):
 # ---------- Detaljer: glidelås, lommer og sømmer, lagt rett på stoffet ----------
 def bvh_of(ob):
     bm = bmesh.new(); bm.from_mesh(ob.data); bm.normal_update(); t = BVHTree.FromBMesh(bm); bm.free(); return t
+# Normalene fra treffene er flatenormaler (trappetrinn på et voxelnett): snitt over naboene gir en jevn stripe
+def soft_normals(S, k=3):
+    out = []
+    for i, (q, n) in enumerate(S):
+        if q is None: out.append((q, n)); continue
+        acc = Vector()
+        for j in range(max(0, i - k), min(len(S), i + k + 1)):
+            if S[j][0] is not None: acc += S[j][1]
+        out.append((q, acc.normalized()))
+    return out
 def on_surface(tree, p_g, dir_g):
     o = g2b(p_g) - g2b(dir_g).normalized() * 0.4; hit = tree.ray_cast(o, g2b(dir_g).normalized(), 1.0)
     if hit[0] is None: hit = tree.find_nearest(g2b(p_g))
@@ -238,7 +256,7 @@ def strip(bm, tree, pts, dir_g, width, lift, dark, layer, mat):
     L = bm.verts.layers.float.get('dark') or bm.verts.layers.float.new('dark')
     lay = bm.faces.layers.int.get('mat') or bm.faces.layers.int.new('mat')
     ll = bm.faces.layers.string.get('layer') or bm.faces.layers.string.new('layer')
-    S = [on_surface(tree, p, dir_g) for p in pts]
+    S = soft_normals([on_surface(tree, p, dir_g) for p in pts])
     prev = None
     for k, (q, nrm) in enumerate(S):
         if q is None: prev = None; continue
@@ -267,6 +285,11 @@ def flap(bm, tree, center_g, u_g, v_g, w, h, dir_g, lift, layer, mat, nu=6, nv=3
         for b in range(nv + 1):
             p = c + u * (w * (a / nu - 0.5)) + v * (h * (b / nv - 0.5))
             q, nrm = on_surface(tree, p, dir_g)
+            acc = Vector()
+            for du in (-0.4, 0, 0.4):
+                for dv in (-0.4, 0, 0.4):
+                    acc += on_surface(tree, p + u * (w / nu * du * 2) + v * (h / nv * dv * 2), dir_g)[1]
+            nrm = acc.normalized()
             edge = a in (0, nu) or b in (0, nv)
             vv = bm.verts.new(q + nrm * (lift * (0.6 if edge else 1.0))); vv[L] = 0.92 if not edge else 0.8; grid[a][b] = (vv, q, nrm)
     for a in range(nu):
@@ -290,36 +313,12 @@ def flap(bm, tree, center_g, u_g, v_g, w, h, dir_g, lift, layer, mat, nu=6, nv=3
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'
-    # Jakka
-    nodes, edges = {}, []
-    for k, (y, rx, rz) in enumerate(TORSO_PROF):
-        nodes[f't{k}'] = (Vector((0, y, Z0 - 0.004)), (rx, rz))
-        if k: edges.append((f't{k-1}', f't{k}'))
-    for i in (0, 1):
-        S, E, Wr = J[f'S{i}'], J[f'E{i}'], J[f'W{i}']
-        pts = [S.lerp(E, t / 6) for t in range(7)] + [E.lerp(Wr, t / 7) for t in range(1, 8)]
-        R0 = 0.089
-        def rr(k, p, S=S):
-            d = (p - S).length; r = lerp(R0, R0 * 0.83, smooth(0.08, 0.5, d))
-            if d > 0.53: r = lerp(R0 * 0.83, R0 * 0.88, smooth(0.53, 0.6, d))
-            return (r, r)
-        names = chain(nodes, edges, pts, f'a{i}_', rr); edges.append(('t10', names[0]))
-    jacket = skin_shell('jacket', nodes, edges)
-    # Buksa
-    nodes, edges = {}, []
-    for k, (y, rx, rz) in enumerate([(1.21, 0.192, 0.150), (1.13, 0.197, 0.156), (1.05, 0.201, 0.159)]):
-        nodes[f'w{k}'] = (Vector((0, y, Z0 - 0.008)), (rx, rz))
-        if k: edges.append((f'w{k-1}', f'w{k}'))
-    for i in (0, 1):
-        H, K, A = J[f'H{i}'], J[f'K{i}'], J[f'A{i}']
-        top = H + Vector((0, -0.05, 0)); end = A + (A - K).normalized() * 0.035
-        pts = [top.lerp(K, t / 9) for t in range(10)] + [K.lerp(end, t / 9) for t in range(1, 10)]
-        def rl(k, p, H=H, K=K):
-            d = (p - H).dot((K - H).normalized())
-            r = lerp(0.119, 0.105, smooth(0, 0.46, d)) if d < 0.46 else lerp(0.105, 0.127, smooth(0.46, 0.93, d))
-            return (r, r * 1.05)
-        names = chain(nodes, edges, pts, f'l{i}_', rl); edges.append(('w2', names[0]))
-    pants = skin_shell('pants', nodes, edges)
+    body = baked_body()
+    jacket = drape('jacket', body)
+    pants = drape('pants', body)
+    global BODY_OB
+    if os.environ.get('PREVIEW_BODY'): BODY_OB = body
+    else: bpy.data.objects.remove(body)
     # Buff og hette
     nodes, edges = {}, []
     for k, (y, r) in enumerate([(1.70, 0.066), (1.735, 0.063), (1.77, 0.066), (1.80, 0.067)]):
@@ -333,6 +332,7 @@ def build():
         nodes[f'h{k}'] = (Vector((0, y, z)), (rx, rz))
         if k: edges.append((f'h{k-1}', f'h{k}'))
     hood = skin_shell('hood', nodes, edges)
+    follow_back(hood, jacket)
 
     # Åpne endene: jakka nede (buksa går inn under), ermene ved håndleddet, kragen oppe; buksa oppe (inne i jakka) og nede over støvlene
     def edit(ob, fn):
@@ -342,13 +342,13 @@ def build():
         open_rim(bm, (0, 1.75, 0), (0, 1, 0), (0, 0, Z0), (0, 1, 0), 0.011, 0.05, 2)
         for i in (0, 1):
             S, Wr = J[f'S{i}'], J[f'W{i}']; d = (Wr - S).normalized(); end = S + d * 0.59
-            open_rim(bm, end, d, S, d, 0.012, 0.05, 3)
+            open_rim(bm, end, d, S, d, 0.012, 0.05, 3, lambda c, i=i: arm_param(c, i)[1] < 0.16)
     edit(jacket, jacket_ends)
     def pants_ends(bm):
         open_rim(bm, (0, 1.19, 0), (0, 1, 0), (0, 0, Z0), (0, 1, 0), 0.0, 0.0, 4)
         for i in (0, 1):
             K, A = J[f'K{i}'], J[f'A{i}']; d = (A - K).normalized(); end = A + d * 0.02
-            open_rim(bm, end, d, K, d, 0.012, 0.05, 5)
+            open_rim(bm, end, d, K, d, 0.012, 0.05, 5, lambda c, s=(1 if i == 0 else -1): c.x * s > 0)
     edit(pants, pants_ends)
     def buff_ends(bm): open_rim(bm, (0, 1.705, 0), (0, -1, 0), (0, 0, Z0), (0, 1, 0), 0.0, 0.0, 6)
     edit(buff, buff_ends)
@@ -391,6 +391,152 @@ def build():
     bm.to_mesh(dm); dm.update(); bm.free()
     return {'jacket': jacket, 'pants': pants, 'buff': buff, 'hood': hood, 'detail': det}
 
+# ---------- Klærne formes etter kroppen (MPFB) ----------
+# Kroppen fra MakeHuman (tools/skier/fit_body.py) er tilpasset skjelettet over. Klærne lages som et skall utenpå den: kroppen
+# og noen fyllformer (der stoffet henger rett over en grop) slås sammen til ett volum, blåses opp, smeltes sammen med voxler og
+# krympes litt igjen. Det som er smalere enn oppblåsingen fylles (armhula, setefolden), slik stoff legger seg over det.
+VOX_FINAL = float(os.environ.get('VOX', '0.024'))   # rutestørrelsen i det ferdige nettet (m)
+def baked_body():
+    with bpy.data.libraries.load(BODY_BLEND) as (src, dst): dst.objects = ['mhbody']
+    raw = dst.objects[0]; bpy.context.scene.collection.objects.link(raw)
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(raw.evaluated_get(dg))   # formnøklene (kroppstypen) lagt inn
+    bpy.data.objects.remove(raw)
+    ob = bpy.data.objects.new('kropp', me); bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+def ring(c, d, r, n=20):
+    d = d.normalized(); u = (Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0))).cross(d).normalized(); v = d.cross(u)
+    return [c + (u * math.cos(t * TAU / n) + v * math.sin(t * TAU / n)) * r for t in range(n)]
+
+def add_hull(bm, pts):
+    vs = [bm.verts.new(g2b(q)) for q in pts]
+    res = bmesh.ops.convex_hull(bm, input=vs)
+    junk = list({g for g in res['geom_interior'] + res['geom_unused'] if isinstance(g, bmesh.types.BMVert) and g.is_valid})
+    if junk: bmesh.ops.delete(bm, geom=junk, context='VERTS')
+
+def is_arm(p, rmax=0.085):
+    for i in (0, 1):
+        d, r, *_ = arm_param(p, i)
+        if d > -0.02 and r < rmax: return True
+    return False
+
+# Formen klærne legger seg over: kroppen pluss fyllformer
+def proxy(body, kind):
+    me = body.data.copy(); ob = bpy.data.objects.new('form_' + kind, me); bpy.context.scene.collection.objects.link(ob)
+    P0 = [Vector(b2g(v.co)) for v in me.vertices]
+    bm = bmesh.new(); bm.from_mesh(me)
+    if kind == 'jacket':
+        # Hodet trykkes ned i en sylinder rundt halsen (spillet har sitt eget hode); kragen blir et rent rør
+        for v in bm.verts:
+            p = Vector(b2g(v.co))
+            if p.y < 1.62: continue
+            w = smooth(1.62, 1.68, p.y) * (1 - smooth(0.085, 0.125, abs(p.x)))
+            if w <= 0: continue
+            q = Vector((p.x, 0, p.z - (Z0 + 0.012))); r = q.length
+            if r > 0.058: q = q * (0.058 / r)
+            tgt = Vector((q.x, min(p.y, 1.80), Z0 + 0.012 + q.z))
+            v.co = g2b(p.lerp(tgt, w))
+        add_hull(bm, ring(Vector((0, 1.56, Z0 + 0.012)), Vector((0, 1, 0)), 0.07) + ring(Vector((0, 1.80, Z0 + 0.012)), Vector((0, 1, 0)), 0.066))
+        # Overkroppen: stoffet henger rett fra brystet og skulderbladene ned over magen, korsryggen og hoftene, og videre rett ned
+        T = [p for p in P0 if 0.93 <= p.y <= 1.47 and abs(p.x) <= 0.215 and not is_arm(p)]
+        low = [p for p in T if p.y < 0.97]
+        skirt = [Vector((p.x * 1.06, 0.87, Z0 + (p.z - Z0) * 1.06)) for p in low]
+        add_hull(bm, T + skirt)
+        # Ermene: løse rør over armen, litt videre ved albuen og en mansjett ytterst
+        for i in (0, 1):
+            S, Wr = J[f'S{i}'], J[f'W{i}']; d = (Wr - S).normalized()
+            add_hull(bm, ring(S + d * 0.1, d, 0.058) + ring(S + d * 0.33, d, 0.053) + ring(S + d * 0.6, d, 0.05))
+        grow, shrink = 0.036, 0.011
+    else:
+        for v in bm.verts:
+            p = Vector(b2g(v.co))
+            if p.y > 0.3: continue
+            i = 0 if p.x > 0 else 1; H, A = J[f'H{i}'], J[f'A{i}']; d = (A - H).normalized()
+            t = (p - H).dot(d); c = H + d * t; q = p - c; r = q.length
+            w = smooth(0.3, 0.2, p.y)
+            if r > 0.05: v.co = g2b(p.lerp(c + q * (0.05 / r), w))
+        # Setet og skrittet: buksa henger rett over setefolden, og skrittet sitter noen centimeter under kroppens (romslig skibukse)
+        T = [p for p in P0 if 0.84 <= p.y <= 1.22 and abs(p.x) <= 0.2 and not is_arm(p, 0.12)]
+        add_hull(bm, T)
+        # Leggen: vidt bein fra kneet og ned over skistøvelen
+        for i in (0, 1):
+            H, A = J[f'H{i}'], J[f'A{i}']; d = (A - H).normalized()
+            add_hull(bm, ring(H + d * 0.40, d, 0.064) + ring(H + d * 0.62, d, 0.07) + ring(H + d * 0.97, d, 0.092))
+        grow, shrink = 0.032, 0.005
+    bm.to_mesh(me); me.update(); bm.free()
+    return ob, grow, shrink
+
+def apply_mods(ob, mods):
+    bpy.context.view_layer.objects.active = ob
+    for o in bpy.context.selected_objects: o.select_set(False)
+    ob.select_set(True)
+    names = []
+    for kind, setup in mods:
+        m = ob.modifiers.new(f'm{len(names)}', kind); setup(m); names.append(m.name)
+    for nm in names: bpy.ops.object.modifier_apply(modifier=nm)
+
+def keep_largest(ob):
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.verts.ensure_lookup_table()
+    seen = set(); comps = []
+    for v0 in bm.verts:
+        if v0.index in seen: continue
+        stack = [v0]; comp = []; seen.add(v0.index)
+        while stack:
+            v = stack.pop(); comp.append(v)
+            for e in v.link_edges:
+                w = e.other_vert(v)
+                if w.index not in seen: seen.add(w.index); stack.append(w)
+        comps.append(comp)
+    comps.sort(key=len, reverse=True)
+    junk = [v for c in comps[1:] for v in c]
+    if junk: bmesh.ops.delete(bm, geom=junk, context='VERTS')
+    bm.to_mesh(ob.data); ob.data.update(); bm.free()
+
+def drape(kind, body):
+    ob, grow, shrink = proxy(body, kind)
+    def d_set(st): return lambda m: (setattr(m, 'strength', st), setattr(m, 'mid_level', 0))
+    def vox(m): m.mode = 'VOXEL'; m.voxel_size = 0.01; m.use_smooth_shade = True
+    def sm(f, it): return lambda m: (setattr(m, 'factor', f), setattr(m, 'iterations', it))
+    def vox2(m): m.mode = 'VOXEL'; m.voxel_size = VOX_FINAL; m.use_smooth_shade = True
+    apply_mods(ob, [('DISPLACE', d_set(grow)), ('REMESH', vox), ('SMOOTH', sm(0.5, 4)), ('DISPLACE', d_set(-shrink)), ('SMOOTH', sm(0.5, 6)), ('REMESH', vox2), ('SMOOTH', sm(0.4, 2))])
+    ob.name = kind; ob.data.name = kind
+    # Kutt bort alt utenfor plagget (uten kant ennå; kantene kommer etter forenklingen)
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    if kind == 'jacket':
+        open_rim(bm, (0, 0.905, 0), (0, -1, 0), (0, 0, Z0), (0, 1, 0), 0, 0, 0)
+        open_rim(bm, (0, 1.75, 0), (0, 1, 0), (0, 0, Z0), (0, 1, 0), 0, 0, 0)
+        for i in (0, 1):
+            S, Wr = J[f'S{i}'], J[f'W{i}']; d = (Wr - S).normalized()
+            open_rim(bm, S + d * 0.59, d, S, d, 0, 0, 0, lambda c, i=i: arm_param(c, i)[1] < 0.16)
+    else:
+        open_rim(bm, (0, 1.19, 0), (0, 1, 0), (0, 0, Z0), (0, 1, 0), 0, 0, 0)
+        for i in (0, 1):
+            K, A = J[f'K{i}'], J[f'A{i}']; d = (A - K).normalized()
+            open_rim(bm, A + d * 0.02, d, K, d, 0, 0, 0, lambda c, s=(1 if i == 0 else -1): c.x * s > 0)
+    bm.to_mesh(ob.data); ob.data.update(); bm.free()
+    keep_largest(ob)
+    # Buksa under jakka: smalere i linningen, så jakka alltid ligger utenpå
+    if kind == 'pants':
+        bm = bmesh.new(); bm.from_mesh(ob.data); bm.normal_update()
+        for v in bm.verts:
+            y = b2g(v.co)[1]; v.co = v.co - v.normal * 0.02 * smooth(0.87, 0.97, y)
+        bm.to_mesh(ob.data); ob.data.update(); bm.free()
+    print('  ', kind, len(ob.data.vertices), 'hjørner', len(ob.data.polygons), 'flater')
+    for o in bpy.context.selected_objects: o.select_set(False)
+    return ob
+
+# Hetta ligger på ryggen: hvert punkt flyttes like langt fram/bak som jakkeryggen bak det flyttet seg
+def follow_back(hood, jacket):
+    tree = bvh_of(jacket)
+    for v in hood.data.vertices:
+        p = Vector(b2g(v.co)); rx, rz = torso_r(p.y)
+        q = max(0.0, 1 - (p.x / rx) ** 2); z_old = Z0 - 0.004 - rz * math.sqrt(q)
+        hit = tree.ray_cast(g2b(Vector((p.x, p.y, Z0 - 1.0))), g2b(Vector((0, 0, 1))) - g2b(Vector((0, 0, 0))))
+        if hit[0] is None: continue
+        z_new = b2g(hit[0])[2]
+        v.co = g2b(Vector((p.x, p.y, p.z + (z_new - z_old))))
+    hood.data.update()
 # ---------- Skyggen: AO bakt inn i fargene ----------
 def bake_ao(obs, samples=96):
     sc = bpy.context.scene; sc.cycles.samples = samples
@@ -403,10 +549,16 @@ def bake_ao(obs, samples=96):
         if not ob.data.color_attributes.get('ao'): ob.data.color_attributes.new('ao', 'FLOAT_COLOR', 'POINT')
         ob.data.color_attributes.active_color = ob.data.color_attributes['ao']
         for p in ob.data.polygons: p.use_smooth = True
-    for o in bpy.context.selected_objects: o.select_set(False)
-    for ob in obs: ob.select_set(True)
-    bpy.context.view_layer.objects.active = obs[0]
-    bpy.ops.object.bake(type='AO')
+    # Stoffet bakes uten detaljene (en glidelås skal ikke gi svarte flekker i stoffet under), detaljene etterpå med alt synlig
+    det = [o for o in obs if o.name == 'detail']; cloth = [o for o in obs if o.name != 'detail']
+    for grp, hidden in ((cloth, det), (det, [])):
+        if not grp: continue
+        for o in hidden: o.hide_render = True
+        for o in bpy.context.selected_objects: o.select_set(False)
+        for ob in grp: ob.select_set(True)
+        bpy.context.view_layer.objects.active = grp[0]
+        bpy.ops.object.bake(type='AO')
+        for o in hidden: o.hide_render = False
 
 # ---------- Forhåndsvisning: fire kanter, enkle farger ----------
 def preview(obs, path, colors, res=(360, 560), samples=24, tgt=(0, 0, 1.0), dist=3.6, lens=50):
@@ -523,7 +675,7 @@ def export(obs, path, corr=None):
           '// Generert av tools/skier/build_skier.py. Ikke rediger for hånd: endre skriptet og kjør det på nytt.\n'
           '// Innhold (base64, lille-endian): posisjon f32×3, normal i8×3, uv u16×2, farge u8, løshet u8, ledd u8×4, vekt u8×4, indekser u16.\n'
           f'const SKIER_MESH = {json.dumps(meta)};\nSKIER_MESH.b64 = \'{base64.b64encode(blob).decode()}\';\n')
-    open(path, 'w').write(js)
+    open(path, 'w', encoding='utf-8', newline='\n').write(js)
     return n, len(index) // 3, len(js), stats
 
 
@@ -696,5 +848,7 @@ if __name__ == '__main__':
     n, tris, size, stats = export(obs, OUT_JS, corr)
     print('hjørner', n, 'trekanter', tris, 'fil', round(size / 1024), 'kB', stats, 'tid', round(__import__('time').time() - t0, 1), 's')
     if PREVIEW:
-        fs = preview([obs['jacket'], obs['pants'], obs['buff'], obs['hood'], obs['detail']], os.path.join(OUT_IMG, 'prev'), [(0.05, 0.55, 0.6), (0.06, 0.1, 0.25), (0.1, 0.12, 0.15), (0.05, 0.5, 0.55), (0.05, 0.45, 0.5)])
+        extra = [BODY_OB] if BODY_OB else []
+        if os.environ.get('PV_NODET'): obs['detail'].hide_render = True
+        fs = preview([obs['jacket'], obs['pants'], obs['buff'], obs['hood'], obs['detail']] + extra, os.path.join(OUT_IMG, 'prev'), [(0.05, 0.55, 0.6), (0.06, 0.1, 0.25), (0.1, 0.12, 0.15), (0.05, 0.5, 0.55), (0.05, 0.45, 0.5), (0.8, 0.1, 0.1)], res=(640, 1000), samples=32, tgt=tuple(float(x) for x in os.environ.get('PV_TGT', '0,0,1.15').split(',')), dist=float(os.environ.get('PV_DIST', '3.0')))
         print('bilder', fs)
