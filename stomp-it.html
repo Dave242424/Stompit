@@ -7586,9 +7586,9 @@ function landTrick(vn = 0) {
   jlQ(save ? 'save' : clean ? 'clean' : 'sketchy');
   // Ren landing etter et stort hopp: kroppen går dypt ned, og hånda på innsiden av skruen streifer snøen et øyeblikk
   if (clean && air > 1.5) sk.landDrag = { t: 0, side: spin > 0 ? 0 : 1 };
-  // Simulering: den delen av skruen som ikke ble ferdig, står igjen i skiene. De lander litt på skrå og skrenser seg
-  // rette, i stedet for at kroppen vris på plass i nedslaget. Høyst 20 grader, så kantene ikke hugger seg fast.
-  if (simOn() && !save && Math.abs(spin) > 0.05) { const res = spin - Math.sign(spin) * nh * Math.PI; if (Math.abs(res) > 0.05) sk.psi += clamp(res * 0.6, -0.35, 0.35); }
+  // Simulering: skiene lander der de peker. Den delen av skruen som ikke ble ferdig (eller den lille vridningen du ga dem
+  // med et kort trykk), står igjen i skiene, og de skrenser eller carver seg inn i den nye retningen. Høyst 26 grader.
+  if (simOn() && !save && Math.abs(spin) > 0.05) { const res = spin - Math.sign(spin) * nh * Math.PI; if (Math.abs(res) > 0.05) sk.psi += clamp(res, -0.45, 0.45); }
   if (swBad && !save) flash('Race skis hate switch', 'The flat tail digs in. Park twin-tips land switch easily.', 1.2);
   if (!clean) { sk.wobble = save ? 1.3 : 0.9; sk.vel.multiplyScalar(save ? 0.72 : 0.8); sk.combo = null; flowSketchy(); if (air > 0.5) crowdReact('ooh'); }
   // Poengene: med en landing som må reddes, kommer de først når du har reddet den
@@ -7829,7 +7829,6 @@ function skiPhysics(dt) {
     if (!Gr.tricks && (brake || tuck) && !sk.trickHint) { sk.trickHint = true; flash('No tricks on ' + Gr.name.toLowerCase(), 'Switch to skis, snowboard or bike with G', 1.6); }
     if (Gr.tricks && !sk.akja && !(sk.comp && sk.comp.kind === 'cross')) {
       // Taster du holdt da du tok av (hukk, brems eller sving), teller ikke før du slipper og trykker på nytt.
-      // Klassisk styring: et kort trykk rett før kanten var satsen, og det teller videre i lufta.
       const th = I.th;
       // Q og E låses ikke: holder du Q fra bakken (staking) inn i lufta, blir det et grep med en gang
       if (sk.air <= dt + 1e-9) sk.lock = th ? { b: I.brake, t: I.tuck, s: !!steer, g: skidKey && sk.hG, q: false, e: false }
@@ -8379,13 +8378,12 @@ const AIR_SET = 0.32, AIR_FLIP = 2.4, AIR_SPIN = 3.4, AIR_IF = 0.6, AIR_IS = 0.5
 const AIR_HELP = { easy: { win: 99, lo: 0.65, hi: 1.5, tol: 0.04, ahead: true }, mid: { win: 0.5, lo: 0.55, hi: 1, tol: 0.15 }, real: { win: AIR_SET, lo: 1, hi: 1, tol: 0.08 } };
 const airHelp = () => AIR_HELP[trickMode] || AIR_HELP.easy;
 // På bakken: trikseknappene lader satsen. Med tohåndsstyring er det piltastene (de gjør ikke noe annet). Med klassisk styring
-// er det S/W/A/D mens du lader med Space, eller et trykk rett før kanten (et kort hold: ellers er det brems, hukk og sving).
+// er det S/W/A/D mens du lader med Space. Uten Space er de brems, hukk og sving: en sving rett før kanten blir ikke en skru.
 function setStep(dt, I, steer) {
   if (!gearOf().tricks) { sk.setF = sk.setS = 0; return; }
   let fk = 0, st = 0;
   if (I.th) { fk = I.rf; st = I.rs; }
   else if (sk.loadOn) { fk = (I.brake ? 1 : 0) - (I.tuck ? 1 : 0); st = steer; }
-  else { fk = (I.brake && (sk.hB || 0) < 0.4 ? 1 : 0) - (I.tuck && (sk.hT || 0) < 0.4 ? 1 : 0); st = (sk.hS || 0) < 0.25 ? steer : 0; }
   const k = dt / 0.26;
   sk.setF = fk ? clamp((sk.setF || 0) + fk * k, -1, 1) : stepTo(sk.setF || 0, 0, dt * 5);
   sk.setS = st ? clamp((sk.setS || 0) + st * k, -1, 1) : stepTo(sk.setS || 0, 0, dt * 5);
@@ -8394,7 +8392,7 @@ function setStep(dt, I, steer) {
 // du har ladet (pop) gir litt ekstra. En dump på noen centimeter er ingen sats.
 function airStart(load = 0) {
   const sF = sk.setF || 0, sS = sk.setS || 0;
-  const A = sk.airL = { f: 0, s: 0, vf: 0, vs: 0, tf: null, ts: null, tuck: 0, set: 0, hint: false };
+  const A = sk.airL = { f: 0, s: 0, vf: 0, vs: 0, tf: null, ts: null, tuck: 0, set: 0, hint: false, pop: 1 + 0.25 * load, ns: 0, nf: 0, n0: 0, nfW: 0, vRel: 0 };
   // En liten dump rett før hoppkanten bruker ikke opp satsen: den står til du letter ordentlig
   if (!gearOf().tricks || sk.akja || (Math.abs(sF) < 0.15 && Math.abs(sS) < 0.15) || airLeft() < 0.3) return;
   sk.setF = sk.setS = 0;
@@ -8403,66 +8401,114 @@ function airStart(load = 0) {
   // Rotasjonen er i gang fra første ramme
   A.vf = A.f / (1 - AIR_IF); A.vs = A.s / (1 - AIR_IS);
   sk.firstRot = Math.abs(sF) >= Math.abs(sS) ? 'flip' : 'spin';
-  // Med hjelp: satsen er trikset du har ladet. Et kort trykk er 180 (eller én salto), et lengre hold 360.
-  if (trickMode !== 'real') { A.ns = Math.abs(sS) >= 0.15 ? Math.sign(sS) * (Math.abs(sS) > 0.75 ? 2 : 1) : 0; A.nf = Math.abs(sF) >= 0.15 ? Math.sign(sF) : 0; A.vf = A.vs = 0; }
+  // Med hjelp: satsen er trikset du har ladet. Et kort trykk er 180 (eller én salto), et lengre hold 360. Skruen er i gang
+  // fra kanten i rolig fart (fortere med et ladet pop), og holder du A/D videre i lufta, skrur du videre derfra.
+  if (trickMode !== 'real') {
+    A.ns = Math.abs(sS) >= 0.15 ? Math.sign(sS) * (Math.abs(sS) > 0.75 ? 2 : 1) : 0; A.n0 = Math.abs(A.ns); A.nf = Math.abs(sF) >= 0.15 ? Math.sign(sF) : 0; A.nfW = Math.abs(A.nf);
+    A.vf = 0; A.vs = A.ns ? Math.sign(A.ns) * ROT.sMin * Math.min(1, S) * pop : 0; A.vRel = Math.abs(A.vs);
+  }
 }
-/* ---------- Med hjelp: du lader trikset, kroppen gjør det ---------- */
-// Hold A/D: 180 med en gang, og en halv skru til for hver 0,15 s du holder (et nytt trykk gir ett steg til). Hold S/W: én salto,
-// og én til for hver 0,3 s. Slipper du, roterer kroppen akkurat dit med jevn fart fordelt over lufttida, og er ferdig litt før
-// landingen (den glir mykt inn de siste gradene og ser etter landingen). Trikset kan bare lades så langt du rekker: farten er
-// mellom en rolig, stilig rotasjon (min) og den raskeste kroppen klarer sammentrukket (max). Skråskruer har minst 360 i skru.
-// Ekte skikjørere roterer fort (en 360 tar under et sekund) og er ferdige i god tid: de siste tidelene åpner kroppen seg
-// og ser ned mot landingen. Derfor er laveste fart en rolig, åpen rotasjon (360 og 290 grader i sekundet), ikke sakte
-// film over hele lufttida, og jo større hopp, jo tidligere er kroppen ferdig (margin + land ganger hvor stort hoppet er).
-// Høyeste fart er proffnivå: i en slopestyle-finale skrur de 700–875 grader i sekundet (1620 og 1800 på 2,2–2,5 s lufttid),
-// så du rekker 1440–1620 på proffhoppene hvis du holder skruen lenge nok. Små triks går like rolig som før (min).
-// Holder du skruen forbi 720 (0,45 s), kommer en halv skru til for hver 0,09 s, og mens du holder, trekker kroppen seg
-// sammen og skrur fortere og fortere (opp mot max etter 0,4 s). Ladet du skruen på bakken, er du i full fart fra kanten:
-// det er da du rekker 1620, som når proffene setter rotasjonen i satsen.
-const ROT = { sStep: 0.15, fStep: 0.3, sMin: 6.3, sMax: 15, fMin: 5, fMax: 8.5, margin: 0.14, land: 0.12, sNat: 6, fNat: 5, ease: 60 };
+/* ---------- Med hjelp: hold for å skru, slipp så fullfører kroppen ---------- */
+// Skru (A/D): kroppen skrur så lenge du holder tasten, som når du vrir skuldrene rundt i lufta. Den kommer opp i rolig, åpen
+// fart (360 grader i sekundet) på et knapt kvart sekund. Holder du lenger enn 0,4 s, trekker den seg sammen og skrur fortere
+// og fortere, opp mot proffart (970 grader i sekundet) etter 0,85 s: 1440 får du ved å holde nesten hele lufta på
+// proffhoppet. Et ladet pop gir litt raskere skru. Slipper du, ser kroppen hvor den ville stoppet av seg selv. Er det under
+// 57 grader, stopper den der (høyst så langt at landingen fortsatt er ren), så et kort trykk bare vrir skiene litt, og du lander
+// i en ny retning. Ellers fullfører den til nærmeste halve runde og glir inn før landingen. Satsen på bakken (Space + A/D)
+// setter skruen i gang fra kanten og gir minst 180 (360 med et langt hold).
+// Salto (W/S): én salto med en gang, og én til for hver 0,3 s du holder. Slipper du, roterer kroppen akkurat dit med jevn fart
+// fordelt over lufttida, og er ferdig litt før landingen.
+// Skråskruer (cork, bio, rodeo, misty): korkene følger skruen. Høyst én gang opp ned for hver 450 grader skru, så en cork 720
+// har én og en dobbel cork trenger minst 900. Hold salto-tasten minst 0,3 s for en dobbel. Skråstillingen går i takt med skruen
+// og er ferdig litt før den.
+// Ekte skikjørere er ferdige i god tid: de siste tidelene åpner kroppen seg og ser ned mot landingen. Jo større hopp, jo
+// tidligere er kroppen ferdig (margin + land ganger hvor stort hoppet er).
+const ROT = { fStep: 0.3, sMin: 6.3, sMax: 17, fMin: 5, fMax: 8.5, margin: 0.14, land: 0.12, sNat: 6, fNat: 5, ease: 60, up: 0.22, pro0: 0.4, pro1: 0.85, corkK: 0.55, stop: 22, commit: 1.0, perCork: 2.5 * Math.PI };
+// Hvor langt en liten vridning kan gå og fortsatt gi en ren landing (se landTrick): 24 grader med full hjelp
+const spinKeep = () => (0.3 + 0.2 * trickE()) * 0.85;
 function airRotHelp(dt, fk, st2, A, S, H, tl, late) {
-  const T = Math.max(0.05, tl - ROT.margin - ROT.land * smooth(0.6, 2.2, sk.air + tl)), can = !late && sk.air < H.win && tl > 0.3;
-  const sMax = ROT.sMax * S, fMax = ROT.fMax * S * (sk.off ? 0.8 : 1);
-  // Lading: n er antall halve skruer (eller hele salti) med fortegn for retningen
-  const charge = (on, dir, nk, hk, stepT, per, vmax, cur, fast) => {
-    if (!on || !can) { A[hk + 'On'] = false; return; }
-    if (A[nk] && Math.sign(A[nk]) !== dir) return;
-    if (!A[hk + 'On']) { A[hk + 'On'] = true; A[hk] = Math.abs(A[nk] || 0) * stepT; } else A[hk] += dt;
-    const want = fast && A[hk] > 0.45 ? 4 + Math.floor((A[hk] - 0.45) / 0.09) : 1 + Math.floor(A[hk] / stepT), reach = Math.abs(cur) + vmax * T;
-    let n = Math.abs(A[nk] || 0);
-    while (n < want && (n + 1) * per <= reach + per * 0.12) n++;
-    A[nk] = dir * n; A.full = n < want;
-  };
-  charge(!!st2, Math.sign(st2), 'ns', 'hs', ROT.sStep, Math.PI, sMax, sk.spin, true);
-  charge(!!fk, Math.sign(fk), 'nf', 'hf', ROT.fStep, TAU, fMax, sk.flip);
+  const T = Math.max(0.05, tl - ROT.margin - ROT.land * smooth(0.6, 2.2, sk.air + tl)), can = !late && tl > 0.3;
+  const sMax = ROT.sMax * S, fMax = ROT.fMax * S * (sk.off ? 0.8 : 1), sK = Math.min(1, S), sLo = Math.min(ROT.sMin * sK, sMax);
+  // Salto: n er antall hele salti med fortegn for retningen. Bare i vinduet etter satsen (med full hjelp når som helst).
+  if (!fk || !can || sk.air >= H.win) A.hfOn = false;
+  else if (!(A.nf && Math.sign(A.nf) !== Math.sign(fk))) {
+    if (!A.hfOn) { A.hfOn = true; A.hf = Math.abs(A.nf || 0) * ROT.fStep; } else A.hf += dt;
+    const want = 1 + Math.floor(A.hf / ROT.fStep), reach = Math.abs(sk.flip) + fMax * T;
+    let n = Math.abs(A.nf || 0);
+    // I en skråskru går korken i takt med skruen, så det er skruen som avgjør hvor mange som rekkes (se under)
+    while (n < want && (sk.off || (n + 1) * TAU <= reach + TAU * 0.12)) n++;
+    A.nf = Math.sign(fk) * n; A.nfW = Math.max(A.nfW || 0, n);
+  }
+  // Skru: holder du tasten, skrur kroppen fritt (A.free er retningen). Mot skruen du allerede har, skjer ingenting.
+  const sd = Math.sign(st2), against = !!st2 && ((A.ns && Math.sign(A.ns) !== sd) || (Math.abs(A.vs || 0) > 1 && Math.sign(A.vs) !== sd));
+  const hold = !!st2 && can && !against && (!!A.free || sk.air < H.win);
+  if (hold) {
+    if (!A.free) { A.free = sd; A.hs = 0; A.ns = 0; A.keep = null; } else A.hs += dt;
+    const h = A.hs, vH = (h < ROT.pro0 ? sLo * smooth(0, ROT.up, h) : lerp(sLo, sMax, smooth(ROT.pro0, ROT.pro1, h))) * (A.pop || 1);
+    A.vsT = sd * Math.min(sMax, Math.max(vH, Math.abs(A.vs || 0)));
+  } else if (A.free) {
+    // Sluppet: hvor ville kroppen stoppet av seg selv? Under 57 grader blir det en liten vridning, ellers nærmeste halve runde
+    // (aldri lenger enn kroppen rekker i farten den har, og ferdig litt før landingen)
+    const d = A.free, a = Math.abs(sk.spin), v = Math.abs(A.vs || 0), p = Math.min(a + v * v / (2 * ROT.stop), a + v * (T + ROT.land));
+    let k = p < ROT.commit ? 0 : Math.max(1, Math.round(p / Math.PI));
+    if (k && sk.off) k = Math.max(k, 2);
+    k = Math.max(k, A.n0 || 0);
+    A.free = 0; A.vRel = v;
+    if (k) { A.ns = d * k; A.keep = null; } else { A.ns = 0; A.keep = d * Math.min(p, spinKeep()); }
+  }
   // En sats som ikke rekkes (lite hopp) blir så mye som rekkes
   const fit = (nk, per, vmax, cur) => { const n = Math.abs(A[nk] || 0); if (!n) return; const m = Math.max(Math.ceil(Math.abs(cur) / per - 0.05), Math.min(n, Math.floor((Math.abs(cur) + vmax * T) / per + 0.12))); A[nk] = Math.sign(A[nk]) * m; };
-  if (sk.air < 0.05 || late) { fit('ns', Math.PI, sMax, sk.spin); fit('nf', TAU, fMax, sk.flip); }
-  // Skråskru (salto og skru sammen): minst 360 i skru, hvis det rekkes
-  if (A.nf && A.ns && Math.abs(A.ns) < 2 && 2 * Math.PI <= Math.abs(sk.spin) + sMax * T) A.ns = Math.sign(A.ns) * 2;
+  if (sk.air < 0.05 || late) { if (!A.free) fit('ns', Math.PI, sMax, sk.spin); fit('nf', TAU, fMax, sk.flip); }
+  // Skråskru: høyst én kork for hver 450 grader skru. Det er skruen når den er bestemt, eller (mens du holder) så langt den
+  // kommer det neste drøye tredelssekundet. Og aldri flere enn kroppen rekker å vri seg gjennom før landingen.
+  const spinTo = A.free ? Math.abs(sk.spin) + (A.vs || 0) ** 2 / (2 * ROT.stop) : Math.abs(A.ns || 0) * Math.PI;
+  const spinCap = A.free ? Math.abs(sk.spin) + Math.abs(A.vs || 0) * Math.min(T, 0.35) : spinTo;
+  if (sk.off && A.nf) { const cap = Math.max(1, Math.min(Math.floor(spinCap / ROT.perCork + 1e-6), Math.floor((Math.abs(sk.flip) + fMax * 1.6 * T) / TAU + 0.05))); A.nf = Math.sign(A.nf) * Math.max(Math.ceil(Math.abs(sk.flip) / TAU - 0.05), Math.min(A.nfW || 1, cap)); }
   if ((fk || st2) && !sk.firstRot) sk.firstRot = fk && !st2 ? 'flip' : 'spin';
   // Samme form som før for resten av koden: retningen på trikset, og satsen som om du holdt knappen
-  A.s = A.ns ? Math.sign(A.ns) * AIR_SPIN * S : 0; A.f = A.nf ? Math.sign(A.nf) * AIR_FLIP * S : 0;
-  airTrickMode(A.nf ? Math.sign(A.nf) : 0, A.ns ? Math.sign(A.ns) : 0);
-  // Farten: resten av veien delt på tida som er igjen, innenfor min og max, og myk inn mot slutten
-  const drive = (n, per, cur, vmin, vmax) => {
-    if (!n) return 0;
-    const d = Math.sign(n), left = (n * per - cur) * d;
-    if (left <= 0.003) return 0;
-    let v = clamp(left / T, vmin, vmax);
-    v = Math.min(v, Math.sqrt(2 * ROT.ease * left) + 0.6, left / dt);
-    return d * v;
+  const sDir = A.free || (A.ns ? Math.sign(A.ns) : 0);
+  A.s = sDir ? sDir * AIR_SPIN * S : 0; A.f = A.nf ? Math.sign(A.nf) * AIR_FLIP * S : 0;
+  airTrickMode(A.nf ? Math.sign(A.nf) : 0, sDir);
+  // Farten mot et mål: resten av veien delt på tida som er igjen, innenfor min og max, og myk inn mot slutten. Er målet bak
+  // deg (litt for langt), vrir kroppen seg rolig tilbake.
+  const drive = (goal, cur, vmin, vmax) => {
+    const left = goal - cur, L = Math.abs(left);
+    if (L <= 0.003) return 0;
+    let v = clamp(L / T, vmin, vmax);
+    v = Math.min(v, Math.sqrt(2 * ROT.ease * L) + 0.6, L / dt);
+    return Math.sign(left) * v;
   };
-  // Rolig rotasjon (Calm i innstillingene) senker også laveste fart, og den er aldri over den høyeste
-  const sK = Math.min(1, S), sLo = Math.min(ROT.sMin * sK, sMax), vs = drive(A.ns, Math.PI, sk.spin, A.hsOn ? lerp(sLo, sMax, smooth(0.1, 0.4, A.hs)) : sLo, sMax), vf = drive(A.nf, TAU, sk.flip, Math.min(ROT.fMin * sK, fMax), fMax);
+  let vs = 0, goal = null;
+  if (A.free) vs = A.vsT;
+  else if (A.ns) {
+    goal = A.ns * Math.PI;
+    // Etter et raskt hold holder kroppen mye av farten videre inn mot landingen
+    vs = drive(goal, sk.spin, Math.max(sLo, Math.min(sMax, (A.vRel || 0) * 0.8)), sMax);
+    if (vs * A.ns < 0) vs = Math.sign(vs) * Math.min(Math.abs(vs), 3);
+  } else if (A.keep != null) {
+    // Liten vridning: kroppen bremser av seg selv og blir stående der
+    goal = A.keep; const left = goal - sk.spin;
+    vs = Math.abs(left) <= 0.003 ? 0 : Math.sign(left) * Math.min(Math.sqrt(2 * ROT.stop * Math.abs(left)), Math.abs(left) / dt);
+  }
+  // Salto: i takt med skruen når det er en skråskru, ellers egen fart mot målet
+  let vf = drive((A.nf || 0) * TAU, sk.flip, Math.min(ROT.fMin * sK, fMax), fMax);
+  // Mens du holder skruen, går korken litt over halvparten så fort som skruen (én kork på en 720), og fortere når du har holdt
+  // salto-tasten lenge nok til en dobbel (to korker på en 1080). Når skruen er bestemt, går
+  // resten av korken i takt med resten av skruen, så begge er ferdige sammen (korken litt før).
+  if (sk.off && A.nf && Math.abs(A.vs || 0) > 1) {
+    const fLeft = (A.nf * TAU - sk.flip) * Math.sign(A.nf), sLeft = Math.max(0.08, spinTo - 0.35 - Math.abs(sk.spin));
+    const r = A.free ? ROT.corkK * ((A.nfW || 1) > 1 ? 1.4 : 1) : fLeft / sLeft;
+    vf = fLeft > 0.003 ? Math.sign(A.nf) * Math.min(fMax * 1.6, fLeft / dt, r * Math.abs(A.vs)) : 0;
+  }
+  if (!A.nf) vf = 0;
   const k = 1 - Math.exp(-14 * dt);
   A.vs = lerp(A.vs || 0, vs, k); A.vf = lerp(A.vf || 0, vf, k);
   // Ingen overskyting: aldri forbi målet
-  if (A.ns) { const left = (A.ns * Math.PI - sk.spin) * Math.sign(A.ns); if (Math.abs(A.vs) * dt > Math.max(0, left)) A.vs = Math.sign(A.ns) * Math.max(0, left) / dt; }
+  if (goal != null) { const left = goal - sk.spin; if (Math.abs(A.vs) * dt > Math.abs(left)) A.vs = left / dt; }
   if (A.nf) { const left = (A.nf * TAU - sk.flip) * Math.sign(A.nf); if (Math.abs(A.vf) * dt > Math.max(0, left)) A.vf = Math.sign(A.nf) * Math.max(0, left) / dt; }
   // Kroppsformen etter farten: sammentrukket når det går fort, strak med armene ut når det går rolig
-  const rs = Math.abs(A.vs) / (ROT.sNat * S), rf = Math.abs(A.vf) / (ROT.fNat * S), r = Math.max(A.ns ? rs : 0, A.nf ? rf : 0);
-  const rot = (A.ns || A.nf) && (Math.abs(A.vs) > 0.3 || Math.abs(A.vf) > 0.3);
+  const rs = Math.abs(A.vs) / (ROT.sNat * S), rf = Math.abs(A.vf) / (ROT.fNat * S), r = Math.max(sDir ? rs : 0, A.nf ? rf : 0);
+  const rot = (sDir || A.nf) && (Math.abs(A.vs) > 0.3 || Math.abs(A.vf) > 0.3);
   A.tuck = lerp(A.tuck || 0, rot ? clamp((r - 0.85) / 0.8, 0, 1) : 0, 1 - Math.exp(-10 * dt));
   A.ext = lerp(A.ext || 0, rot ? clamp((0.75 - r) / 0.4, 0, 1) : 0, 1 - Math.exp(-8 * dt));
   sk.flipV = A.vf; sk.spinV = A.vs; sk.flipTgt = sk.spinTgt = null;
@@ -11396,10 +11442,12 @@ function phaseText() {
   if (sk.wing) return ['Wingsuit', ''];
   if (sk.jump && sk.jump.phase !== 'out') return [JUMP_WORD[sk.jump.phase] || 'Ski jump', ''];
   if (!sk.ground) {
-    // Med hjelp står trikset du har ladet her med en gang (ringen viser hvor langt kroppen har kommet)
+    // Med hjelp står trikset du har ladet her med en gang (ringen viser hvor langt kroppen har kommet). Mens du holder skruen,
+    // står de halve rundene som er fullført.
     const AL = sk.airL, tg = AL && trickMode !== 'real' && (AL.ns || AL.nf) ? AL : null;
-    if (sk.off) return [`${OFFAXIS[sk.off].name} ${(tg ? Math.abs(tg.ns) : Math.round(Math.abs(sk.spin) / Math.PI)) * 180}`, ''];
-    const nh = tg ? Math.abs(tg.ns || 0) : Math.round(Math.abs(sk.spin) / Math.PI), nfl = tg ? Math.abs(tg.nf || 0) : Math.abs(sk.flip) > 1 ? 1 : 0, parts = [];
+    const nh = AL && AL.free ? Math.floor(Math.abs(sk.spin) / Math.PI) : tg ? Math.abs(tg.ns || 0) : Math.round(Math.abs(sk.spin) / Math.PI);
+    if (sk.off) { const nc = tg ? Math.abs(tg.nf || 0) : 1, on = OFFAXIS[sk.off].name; return [(nc > 1 ? ['', '', 'Double ', 'Triple ', 'Quad '][Math.min(nc, 4)] + on : on.charAt(0).toUpperCase() + on.slice(1)) + (nh ? ' ' + nh * 180 : ''), '']; }
+    const nfl = tg ? Math.abs(tg.nf || 0) : Math.abs(sk.flip) > 1 ? 1 : 0, parts = [];
     if (nfl) parts.push((nfl > 1 ? ['', '', 'Double ', 'Triple ', 'Quad '][Math.min(nfl, 4)] : '') + ((tg ? tg.nf > 0 : sk.flip > 0) ? 'Backflip' : 'Frontflip'));
     if (nh) parts.push(nh * 180);
     if (sk.grab && !sk.grab.rel) parts.push(sk.grab.name);
@@ -11445,7 +11493,7 @@ function profileOf(P) {
 let _hudPrev = {};
 // Rotasjonstelleren: mens du roterer teller gradene opp (skruen, eller saltoen uten skru), og ringen fylles for hver
 // runde. Etter landingen blinker tallet et lite øyeblikk i fargen til landingen (grønn ren, gul sketchy, rød fall).
-const _rot = { deg: 0, fr: 0, lab: '', hold: 0, on: false, cls: '' };
+const _rot = { deg: 0, fr: 0, lab: '', until: 0, on: false, cls: '' };
 function rotHUD() {
   const el = $('sk-rot'); if (!el) return;
   const now = U.uTime.value, fl = Math.abs(sk.flip), sp = Math.abs(sk.spin);
@@ -11453,13 +11501,13 @@ function rotHUD() {
   let cls = '';
   if (air) {
     const main = sp > 0.5 ? sp : fl, AL = sk.airL, tg = AL && trickMode !== 'real' ? (sp > 0.5 ? Math.abs(AL.ns || 0) * Math.PI : Math.abs(AL.nf || 0) * TAU) : 0;
-    _rot.deg = Math.round(main * 180 / Math.PI / 10) * 10; _rot.fr = tg > 0.1 ? main / tg : (main % TAU) / TAU; _rot.hold = 0.5; _rot.on = true;
+    _rot.deg = Math.round(main * 180 / Math.PI / 10) * 10; _rot.fr = tg > 0.1 ? main / tg : (main % TAU) / TAU; _rot.until = 0; _rot.on = true;
     _rot.lab = sk.off ? OFFAXIS[sk.off].name : fl > 0.5 && sp > 0.5 ? 'Flip + spin' : fl > 0.5 ? (sk.flip > 0 ? 'Backflip' : 'Frontflip') + (fl > TAU * 0.98 ? ' ×' + (Math.floor(fl / TAU + 0.02) + 1) : '') : 'Spin';
   } else if (_rot.on) {
-    // Landet: runden er full, og fargen viser hvordan det gikk
-    if (_rot.hold === 0.5) { _rot.fr = 1; const L = sk.landTag; _rot.cls = sk.crash > 0 ? 'bad' : L && L.until > now ? L.cls : ''; }
-    _rot.hold -= 1 / 60; cls = _rot.cls;
-    if (_rot.hold <= 0) _rot.on = false;
+    // Landet: runden er full, og fargen viser hvordan det gikk, i et halvt sekund (målt i tid, ikke i bilder)
+    if (!_rot.until) { _rot.fr = 1; const L = sk.landTag; _rot.cls = sk.crash > 0 ? 'bad' : L && L.until > now ? L.cls : ''; _rot.until = now + 0.5; }
+    cls = _rot.cls;
+    if (now >= _rot.until) _rot.on = false;
   }
   const v = _rot.deg + '°';
   setTxt('sk-rotv', v); setTxt('sk-rotl', _rot.lab);
@@ -14954,14 +15002,15 @@ function railLeave(o, jumped, load = 0) {
   if (Math.abs(Math.cos(R.rot || 0)) > 0.7 && Math.cos(R.rot) < 0) sk.psi += Math.PI;
   if (t < 0.25) return;
   const parts = [];
-  if (R.spinIn) parts.push(R.spinIn + ' on');
+  // Inn på railen fra lufta: skruen (90 on, 270 on) og saltoen eller korken du landet på railen med (backflip on)
+  if (R.spinIn || R.flipIn) parts.push([R.flipIn, R.spinIn].filter(Boolean).join(' ') + ' on');
   parts.push(R.style0);
   // En hel runde eller mer på railen er en spin (på tuppen eller halen: butter), mindre er switch-ups
   const turn = R.maxQ >= 2 ? R.maxQ * 90 : 0;
   if (turn) parts.push(R.butter ? (R.pressEnd === 'nose' ? 'nose' : 'tail') + ' butter ' + turn : turn + ' spin');
   else if (R.ups) parts.push(R.ups + ' switch-up' + (R.ups > 1 ? 's' : ''));
   if (R.press > 0.3 && !(turn && R.butter)) parts.push((R.pressEnd === 'nose' ? 'nose' : 'tail') + ' press');
-  const pts = Math.round(T.value * 0.35 + t * 60 + (R.spinIn ? R.spinIn / 90 * 80 : 0) + (R.lip ? 60 : 0) + R.ups * 70 + R.press * 90 + turn * (R.butter ? 0.8 : 0.5));
+  const pts = Math.round(T.value * 0.35 + t * 60 + (R.spinIn ? R.spinIn / 90 * 80 : 0) + [0, 150, 400, 750, 1200][Math.min(R.nfIn || 0, 4)] + (R.lip ? 60 : 0) + R.ups * 70 + R.press * 90 + turn * (R.butter ? 0.8 : 0.5));
   const label = parts.join(' + ');
   addTrickPoints(pts, `${label.charAt(0).toUpperCase() + label.slice(1)} on the ${T.name.toLowerCase()}! ${t.toFixed(1)} s`, 'rail');
 }
@@ -14988,12 +15037,12 @@ function railPhysics(dt) {
     // Skru eller salto av railen: tohånd med piltastene, klassisk med A/D (skru) og W/S (salto) mens du lader med Space
     const st = (I.left ? 1 : 0) - (I.right ? 1 : 0), wide = T.w > 0.5;
     if (I.th || sk.loadOn) setStep(dt, I, st); else sk.setF = sk.setS = 0;
-    // Switch-up: hvert nytt trykk på A eller D vrir deg en kvart runde. Holder du tasten, snurrer du videre: en kvart
-    // runde til hver 0,18 s. Mens du lader et pop, setter A/D skruen av railen i stedet.
+    // Switch-up: hvert nytt trykk på A eller D vrir deg en kvart runde. Holder du tasten, snurrer du rolig videre: en kvart
+    // runde til hver 0,3 s. Mens du lader et pop, setter A/D skruen av railen i stedet.
     const spinK = st && !(sk.loadOn && !I.th);
     // Bare et trykk på railen teller: holdt du A/D da du kom inn (slide), snurrer du ikke videre før du trykker på nytt
     if (spinK && st !== R.lastSt) { R.rotT += st * Math.PI / 2; R.ups++; R.hop = 1; R.holdT = 0; R.held = st; sfx('railUp', railKind(T)); }
-    else if (spinK && R.held === st) { R.holdT = (R.holdT || 0) + dt; if (R.holdT > 0.22) { R.holdT -= 0.18; R.rotT += st * Math.PI / 2; R.ups++; sfx('railUp', railKind(T)); } }
+    else if (spinK && R.held === st) { R.holdT = (R.holdT || 0) + dt; if (R.holdT > 0.3) { R.holdT -= 0.3; R.rotT += st * Math.PI / 2; R.ups++; sfx('railUp', railKind(T)); } }
     R.lastSt = spinK ? st : 0;
     R.maxQ = Math.max(R.maxQ || 0, Math.round(Math.abs(R.rotT - R.rot0) / (Math.PI / 2)));
     if (spinK && I.skid && (I.tuck || I.brake)) R.butter = true;
@@ -15005,46 +15054,71 @@ function railPhysics(dt) {
     sk.press = pr ? { end: pr > 0 ? 'nose' : 'tail', rail: true } : null;
     // Stigningen der du er: buen og knekken skifter underveis
     const slope = (railTop(o, Math.min(T.len, u + 0.3)) - railTop(o, Math.max(0, u - 0.3))) / (Math.min(T.len, u + 0.3) - Math.max(0, u - 0.3) || 1);
-    const sp = Math.max(0, along + (-slope * 9.81 - (wide ? 0.9 : 0.6)) * dt);
+    // Friksjonen: plast (bokser og tuber) glir best, så stål og så tre. Skiene på tvers (slide) bremser mer enn langs
+    // railen (50-50), og en press litt til. Pluss luftmotstand. På en slak rail går en 50-50 litt fortere, en slide litt saktere.
+    const mat = railKind(T) === 1 ? 0.045 : railKind(T) === 2 ? 0.09 : 0.06, mu = mat * (1 + 1.3 * Math.abs(Math.sin(R.rot))) * (pr ? 1.25 : 1);
+    const sp = Math.max(0, along + (-slope * 9.81 - 9.81 * mu - 0.003 * along * along) * dt);
     v.set(o.dx * sp, slope * sp, o.dz * sp);
-    p.x = o.x + o.dx * (u + sp * dt); p.z = o.z + o.dz * (u + sp * dt); p.y = railTop(o, u + sp * dt);
+    // Innlåsingen er en fjær, ikke et rykk: du traff railen litt til siden eller litt over den, og knærne og hofta trekker
+    // deg inn på den i løpet av en tidel eller to
+    R.sideV += (-R.side * 480 - R.sideV * 44) * dt; R.side += R.sideV * dt;
+    R.dyV += (-R.dy * 900 - R.dyV * 60) * dt; R.dy = Math.max(-0.3, R.dy + R.dyV * dt);
+    p.x = o.x + o.dx * (u + sp * dt) + o.px * R.side; p.z = o.z + o.dz * (u + sp * dt) + o.pz * R.side; p.y = railTop(o, u + sp * dt) + R.dy;
     sk.psi = Math.atan2(o.dx, o.dz); sk.railT += dt; sk.tech = 'rail'; sk.railRot = R.rot;
     return true;
   }
-  // Kom vi inn på en rail? Med lette triks er det god margin på vinkel, høyde og sideveis.
-  const easy = trickE() > 0;
+  // Kom vi inn på en rail? Skiene må ned på den ovenfra. Med hjelp er det litt mer margin til siden og på vinkelen.
+  const E = trickE(), easy = E > 0;
   for (const o of PARKS()) {
     if (o.T.kind !== 'rail') continue;
     const T = o.T, wx = p.x - o.x, wz = p.z - o.z, u = wx * o.dx + wz * o.dz, vv = wx * o.px + wz * o.pz;
     // Fra bakken kjører du inn i starten. Fra lufta kan du lande på railen hvor som helst til siste meteren (hopp opp og
     // ned på samme rail, eller over fra en annen), men ikke rett etter at du hoppet av den, mens du fortsatt er på vei opp.
-    const late = u > T.len * 0.65;
-    if (u < -0.5 || u > (late && !sk.ground ? T.len - 0.8 : T.len * 0.65) || Math.abs(vv) > T.w / 2 + (easy ? 0.95 : 0.65)) continue;
+    // Fangsonen til siden er en halv railbredde pluss 0,3 m (0,6 m med full hjelp): lenger ut kjører du forbi.
+    const late = u > T.len * 0.65, along = v.x * o.dx + v.z * o.dz, hsp = Math.hypot(v.x, v.z);
+    if (u < (sk.ground ? -0.55 * along - 0.6 : -0.5) || u > (late && !sk.ground ? T.len - 0.8 : T.len * 0.65) || Math.abs(vv) > T.w / 2 + 0.3 + 0.3 * E) continue;
     if (o === sk.railOff && !sk.ground && (v.y > 0 || sk.air < 0.2)) continue;
-    const along = v.x * o.dx + v.z * o.dz, hsp = Math.hypot(v.x, v.z);
-    if (along < (easy ? 1.8 : 2.5) || along < hsp * (easy ? 0.5 : T.w > 0.5 ? 0.7 : 0.8)) continue;
-    const top = railTop(o, u);
-    if (p.y > top + (easy ? 2.1 : 1.6) || p.y < top - 1.3) continue;
-    // Midt på railen fra lufta: bare når du er på vei ned og nesten nede på den
-    if (late && (v.y > 0 || p.y > top + 0.6)) continue;
+    // Vinkelen inn: høyst 35 grader på railen med full hjelp (30 med litt, 25 uten). Mer på tvers glir du ikke på den.
+    if (along < (easy ? 1.8 : 2.5) || along < hsp * Math.cos((25 + 10 * E) * Math.PI / 180)) continue;
+    const top = railTop(o, clamp(u, 0, T.len));
+    // Fra bakken: står railen over snøen uten en snøkant opp til den, må du hoppe opp på den. Med hjelp tar skiløperen et
+    // lite hopp selv, akkurat høyt nok og akkurat tidsnok til at toppen av hoppet er over starten av railen. Uten hjelp kjører
+    // du rett inn i enden.
+    if (sk.ground && p.y < top - 0.3) {
+      if (u > 0.3 || T.ramp) continue;
+      if (!easy) { if (u > -0.25 && Math.abs(vv) < T.w / 2 + 0.15) { crash('Hit the rail!', 'Pop onto it with Space'); return true; } continue; }
+      const vy = Math.sqrt(2 * 9.81 * (top - p.y + 0.12));
+      if (u < -along * vy / 9.81 - 0.3 || u > -0.1) continue;
+      v.y = Math.max(v.y, vy); sk.loadOn = false; sk.load = 0;
+      takeoff(); airStart(0); sfx('jump');
+      return false;
+    }
+    if (u < -0.5) continue;
+    // Fra lufta: på vei ned (eller på toppen av hoppet), med skiene mellom 0,35 m over og 0,25 m under toppen av railen
+    if (!sk.ground && (v.y > 0.5 || p.y > top + 0.35 || p.y < top - 0.25)) continue;
     // Kommer du i lufta med salto, må den være nesten ferdig. Skru er lov: da blir det 90 on eller 270 on.
     if (!sk.ground) { const fr = ((sk.flip % TAU) + TAU) % TAU; if (fr > (easy ? 1.2 : 0.8) && fr < TAU - (easy ? 1.2 : 0.8)) continue; }
     const I = skiInput(), st = (I.left ? 1 : 0) - (I.right ? 1 : 0), spinIn = !sk.ground ? sk.spin : 0, q = Math.round(spinIn / (Math.PI / 2));
     // Inn rett fram: 50-50. Svinger du eller roterer inn: slide på tvers.
     let rot = q ? q * Math.PI / 2 : st ? st * Math.PI / 2 : 0;
     if (Math.abs(q) % 2 === 0 && q) rot = q * Math.PI / 2;
-    const spinName = Math.abs(q) * 90;
+    const spinName = Math.abs(q) * 90, nfIn = !sk.ground ? Math.round(Math.abs(sk.flip) / TAU) : 0;
+    const flipIn = nfIn ? ['', '', 'double ', 'triple ', 'quad '][Math.min(nfIn, 4)] + (sk.off ? OFFAXIS[sk.off].name : sk.flip > 0 ? 'backflip' : 'frontflip') : '';
     // Lipslide: kommer du inn fra siden og vrir deg så halene går over railen først (ikke tuppene). Enden som leder i siste
     // kvarte runde av vridningen er tuppene ved 90 on og halene ved 270 on. o.px/o.pz peker til venstre for railen.
     const latV = v.x * o.px + v.z * o.pz, lead = Math.abs(q) % 4 === 3 ? -1 : 1;
     const lip = Math.abs(Math.sin(rot)) > 0.7 && Math.abs(latV) > Math.max(0.6, 0.08 * hsp) && Math.sign(rot) * Math.sign(latV) * lead < 0;
     // Skiene settes ikke på plass med en gang: de starter i vinkelen du kom inn med, og fjæra drar dem til nærmeste kvarte runde
     const rot1 = !sk.ground ? rot + clamp(angW(spinIn - q * Math.PI / 2), -0.5, 0.5) : rot;
-    sk.railS = { rot: rot1, rotT: rot, rot0: rot, maxQ: 0, butter: false, holdT: 0, ups: 0, press: 0, pressEnd: null, lastSt: st, spinIn: spinName, style0: lip ? 'lipslide' : quarterName(rot), lip, jumpHeld: !!I.jump };
+    // Hvor du traff: litt til siden og litt over (eller på snøkanten litt under). Fjæra trekker deg inn på railen.
+    sk.railS = { rot: rot1, rotT: rot, rot0: rot, maxQ: 0, butter: false, holdT: 0, ups: 0, press: 0, pressEnd: null, lastSt: st, spinIn: spinName, flipIn, nfIn, style0: lip ? 'lipslide' : quarterName(rot), lip, jumpHeld: !!I.jump,
+      side: vv, sideV: latV * 0.4, dy: p.y - top, dyV: Math.min(0, v.y) * 0.4 };
+    // Kroppen snur seg ikke på et blunk: den står i vinkelen du kom inn med, og vris rolig inn langs railen
+    if (sk.pose) sk.pose.hyaw = (sk.pose.hyaw || 0) + clamp(angW(sk.psi - Math.atan2(o.dx, o.dz)), -0.7, 0.7);
     if (!sk.ground) { jlTouch(v.y, 'rail'); jlQ('rail'); }
     sk.rail = o; sk.railT = 0; sk.ground = true; sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.off = null; sk.loadOn = false; sk.load = 0; sk.grab = null; sk.railRot = rot;
-    // Innlåsingen: knærne tar imot, hardere jo mer fart du har nedover når skiene treffer
-    sk.landKick = Math.max(2.5, 2 - v.y * 0.9);
+    // Innlåsingen: knærne tar imot, hardere jo mer fart du har nedover (og til siden) når skiene treffer
+    sk.landKick = Math.max(2.5, 2 - v.y * 0.9 + Math.abs(latV) * 0.8);
     sfx('railOn', railKind(T));
     return true;
   }
