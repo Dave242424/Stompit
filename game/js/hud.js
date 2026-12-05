@@ -11,10 +11,12 @@ function phaseText() {
   if (sk.wing) return ['Wingsuit', ''];
   if (sk.jump && sk.jump.phase !== 'out') return [JUMP_WORD[sk.jump.phase] || 'Ski jump', ''];
   if (!sk.ground) {
-    // Med hjelp står trikset du har ladet her med en gang (ringen viser hvor langt kroppen har kommet)
+    // Med hjelp står trikset du har ladet her med en gang (ringen viser hvor langt kroppen har kommet). Mens du holder skruen,
+    // står de halve rundene som er fullført.
     const AL = sk.airL, tg = AL && trickMode !== 'real' && (AL.ns || AL.nf) ? AL : null;
-    if (sk.off) return [`${OFFAXIS[sk.off].name} ${(tg ? Math.abs(tg.ns) : Math.round(Math.abs(sk.spin) / Math.PI)) * 180}`, ''];
-    const nh = tg ? Math.abs(tg.ns || 0) : Math.round(Math.abs(sk.spin) / Math.PI), nfl = tg ? Math.abs(tg.nf || 0) : Math.abs(sk.flip) > 1 ? 1 : 0, parts = [];
+    const nh = AL && AL.free ? Math.floor(Math.abs(sk.spin) / Math.PI) : tg ? Math.abs(tg.ns || 0) : Math.round(Math.abs(sk.spin) / Math.PI);
+    if (sk.off) { const nc = tg ? Math.abs(tg.nf || 0) : 1, on = OFFAXIS[sk.off].name; return [(nc > 1 ? ['', '', 'Double ', 'Triple ', 'Quad '][Math.min(nc, 4)] + on : on.charAt(0).toUpperCase() + on.slice(1)) + (nh ? ' ' + nh * 180 : ''), '']; }
+    const nfl = tg ? Math.abs(tg.nf || 0) : Math.abs(sk.flip) > 1 ? 1 : 0, parts = [];
     if (nfl) parts.push((nfl > 1 ? ['', '', 'Double ', 'Triple ', 'Quad '][Math.min(nfl, 4)] : '') + ((tg ? tg.nf > 0 : sk.flip > 0) ? 'Backflip' : 'Frontflip'));
     if (nh) parts.push(nh * 180);
     if (sk.grab && !sk.grab.rel) parts.push(sk.grab.name);
@@ -60,7 +62,7 @@ function profileOf(P) {
 let _hudPrev = {};
 // Rotasjonstelleren: mens du roterer teller gradene opp (skruen, eller saltoen uten skru), og ringen fylles for hver
 // runde. Etter landingen blinker tallet et lite øyeblikk i fargen til landingen (grønn ren, gul sketchy, rød fall).
-const _rot = { deg: 0, fr: 0, lab: '', hold: 0, on: false, cls: '' };
+const _rot = { deg: 0, fr: 0, lab: '', until: 0, on: false, cls: '' };
 function rotHUD() {
   const el = $('sk-rot'); if (!el) return;
   const now = U.uTime.value, fl = Math.abs(sk.flip), sp = Math.abs(sk.spin);
@@ -68,13 +70,13 @@ function rotHUD() {
   let cls = '';
   if (air) {
     const main = sp > 0.5 ? sp : fl, AL = sk.airL, tg = AL && trickMode !== 'real' ? (sp > 0.5 ? Math.abs(AL.ns || 0) * Math.PI : Math.abs(AL.nf || 0) * TAU) : 0;
-    _rot.deg = Math.round(main * 180 / Math.PI / 10) * 10; _rot.fr = tg > 0.1 ? main / tg : (main % TAU) / TAU; _rot.hold = 0.5; _rot.on = true;
+    _rot.deg = Math.round(main * 180 / Math.PI / 10) * 10; _rot.fr = tg > 0.1 ? main / tg : (main % TAU) / TAU; _rot.until = 0; _rot.on = true;
     _rot.lab = sk.off ? OFFAXIS[sk.off].name : fl > 0.5 && sp > 0.5 ? 'Flip + spin' : fl > 0.5 ? (sk.flip > 0 ? 'Backflip' : 'Frontflip') + (fl > TAU * 0.98 ? ' ×' + (Math.floor(fl / TAU + 0.02) + 1) : '') : 'Spin';
   } else if (_rot.on) {
-    // Landet: runden er full, og fargen viser hvordan det gikk
-    if (_rot.hold === 0.5) { _rot.fr = 1; const L = sk.landTag; _rot.cls = sk.crash > 0 ? 'bad' : L && L.until > now ? L.cls : ''; }
-    _rot.hold -= 1 / 60; cls = _rot.cls;
-    if (_rot.hold <= 0) _rot.on = false;
+    // Landet: runden er full, og fargen viser hvordan det gikk, i et halvt sekund (målt i tid, ikke i bilder)
+    if (!_rot.until) { _rot.fr = 1; const L = sk.landTag; _rot.cls = sk.crash > 0 ? 'bad' : L && L.until > now ? L.cls : ''; _rot.until = now + 0.5; }
+    cls = _rot.cls;
+    if (now >= _rot.until) _rot.on = false;
   }
   const v = _rot.deg + '°';
   setTxt('sk-rotv', v); setTxt('sk-rotl', _rot.lab);

@@ -75,7 +75,7 @@ S.tricks = async (p, skilled) => p.evaluate(async skilled => {
     return Math.abs(sk.flip) + Math.abs(A.f || 0) * (sk.off ? 0.62 : 1) * tl < nf * 2 * Math.PI * 0.925; };
   // Første proffhopp i Stomp Park, med farten hoppet er bygd for (ved foten av hoppkanten)
   const o = G.park.filter(q => q.type === 'kickP').sort((a, b) => hAt(b.x, b.z) - hAt(a.x, a.z))[0];
-  for (const [name, a, b, ks] of [['ingen', 0, 0, []], ['D kort', 0.1, 0.35, ['KeyD']], ['D lenge', 0.1, 0.7, ['KeyD']], ['S', 0.1, 0.4, ['KeyS']], ['S+D', 0.1, 0.45, ['KeyS', 'KeyD']], ['Q', 0.15, 0.9, ['KeyQ']], ['D+Q', 0.1, 0.35, ['KeyD', 'KeyQ']]]) {
+  for (const [name, a, b, ks] of [['ingen', 0, 0, []], ['D kort', 0.1, 0.45, ['KeyD']], ['D lenge', 0.1, 0.7, ['KeyD']], ['S', 0.1, 0.4, ['KeyS']], ['S+D', 0.1, 0.45, ['KeyS', 'KeyD']], ['Q', 0.15, 0.9, ['KeyQ']], ['D+Q', 0.1, 0.45, ['KeyD', 'KeyQ']]]) {
     keys.clear(); sk.crash = 0; sk.save = null; sk.wobble = 0; sk.combo = null; RP.label = '';
     const sx = o.x - o.dx * 50, sz = o.z - o.dz * 50, sl = (hS(sx - o.dx, sz - o.dz) - hS(sx + o.dx, sz + o.dz)) / 2, n0 = Math.hypot(1, sl);
     placeSkier(sx, sz, Math.atan2(o.dx, o.dz)); sk.hold = false; sk.vel.set(o.dx * o.vIn / n0, -sl * o.vIn / n0, o.dz * o.vIn / n0);
@@ -95,7 +95,8 @@ S.tricks = async (p, skilled) => p.evaluate(async skilled => {
     res[name] = (sk.landTag ? sk.landTag.txt + ': ' : '') + (/^FALL/.test(last) ? last : RP.label ? RP.label + (sk.flow && sk.flow.stamp ? ' [' + sk.flow.stamp.big + ']' : '') : last);
     // Hopploggen: med hjelp roterer kroppen fort (minst 300 grader i sekundet i skru, 250 i salto) og er ferdig før landingen
     const e = JL.last;
-    if (e && e.avg !== null) {
+    // (en liten vridning på under 90 grader er ikke et triks, og har ingen krav til fart)
+    if (e && e.avg !== null && Math.max(Math.abs(e.spin), Math.abs(e.flip)) >= 90) {
       const sp = Math.abs(e.spin) >= Math.abs(e.flip), bad = !skilled && (e.avg < (sp ? 300 : 250) || e.done < 0.1);
       res[name] += ` · ${Math.max(Math.abs(e.spin), Math.abs(e.flip))}° ${e.avg}°/s ferdig ${e.done.toFixed(2)} s før${bad ? ' FEIL' : ''}`;
     }
@@ -120,7 +121,8 @@ S.flow = async p => p.evaluate(async () => {
   for (let i = 0; i < 60 * 100; i++) {
     keys.clear();
     if (sk.ground && sk.vel.length() > 2) { const T = slopeFrame(P, Math.min(P.len2 - 1, projS(sk.pos) + 25), X), e = Math.atan2(T.x - sk.pos.x, T.z - sk.pos.z) - Math.atan2(sk.vel.x, sk.vel.z), er = Math.atan2(Math.sin(e), Math.cos(e)); if (Math.abs(er) > 0.04) keys.add(er > 0 ? 'KeyA' : 'KeyD'); }
-    if (!sk.ground && !sk.rail && sk.air > 0.08 && sk.air < 0.3 && airLeft() > 1) keys.add('KeyD');
+    // 360 på hoppene: hold D til skruen er nesten rundt (slipp, så fullfører kroppen)
+    if (!sk.ground && !sk.rail && sk.air > 0.08 && Math.abs(sk.spin) < 4 && airLeft() > 0.6 && (sk.air < 0.3 || Math.abs(sk.spin) > 0.05)) keys.add('KeyD');
     skiFrame(1 / 60); if (sk.flow) { maxN = Math.max(maxN, sk.flow.n); if (sk.flow.send > 9.9) sends.push(i); }
     if (i % 60 === 0) trace.push(`${Math.round(projS(sk.pos))}m ${Math.round(sk.vel.length() * 3.6)} ${sk.condO ? sk.condO.id : '-'} ${sk.piste ? sk.piste.name : 'off'}${sk.rail ? ' rail' : ''}${sk.ground ? '' : ' air'} n${sk.flow ? sk.flow.n : '-'}`);
     if (i % 10 === 0) skiHUD(0);
@@ -144,22 +146,23 @@ S.flow = async p => p.evaluate(async () => {
   return out;
 });
 // Rails i Stomp Park (venstre linje): kort trykk på railen gir et lite pop, og du lander på samme rail igjen. Full lading
-// (hold mellomrom 0,5 s og slipp) gir over 1,2 s i lufta, og triks av railen (skru, salto, grab) lander rent.
+// (hold mellomrom 0,5 s fra du er på railen, og slipp før knekken) gir over 1,2 s i lufta, og triks av railen (skru, salto,
+// grab) lander rent.
 S.rails = async p => p.evaluate(async () => {
   await startMountain('park'); sk.hold = false;
   const P = MTN.built.slopes.park, X = 13, out = {};
   const projS = (() => { let hint = 0; return q => { let best = 1e9, bd = 0; for (let k = Math.max(0, hint - 40); k < Math.min(P.samples.length, hint + 40); k++) { const S = P.samples[k], d = (S.x - q.x) ** 2 + (S.z - q.z) ** 2; if (d < best) { best = d; bd = S.d; hint = k; } } return bd; }; })();
   // rk: taster på railen [taster, fra, til]. snurr: hold D på railen (spin). lad+D: hold D mens du lader popet (skru av railen).
-  for (const [name, at, hold, ks, kd, rk] of [['kort', 0.15, 0.02, [], 0], ['full', 0.15, 0.5, [], 0], ['full+D', 0.15, 0.5, ['KeyD'], 0.4], ['full+S', 0.15, 0.5, ['KeyS'], 0.45], ['full+Q', 0.15, 0.5, ['KeyQ'], 1.0], ['snurr', 0.1, 0, [], 0, [['KeyD'], 0.1, 0.62]], ['lad+D', 0.15, 0.5, [], 0, [['KeyD'], 0.3, 0.65]]]) {
+  for (const [name, at, hold, ks, kd, rk] of [['kort', 0.15, 0.02, [], 0], ['full', 0.05, 0.5, [], 0], ['full+D', 0.05, 0.5, ['KeyD'], 0.4], ['full+S', 0.05, 0.5, ['KeyS'], 0.45], ['full+Q', 0.05, 0.5, ['KeyQ'], 1.0], ['snurr', 0.1, 0, [], 0, [['KeyD'], 0.1, 0.62]], ['lad+D', 0.05, 0.5, [], 0, [['KeyD'], 0.2, 0.55]]]) {
     const a = slopeFrame(P, 4, X); placeSkier(a.x, a.z, Math.atan2(a.tx, a.tz)); sk.hold = false; flowClear();
-    let st = 'kjør', t0 = 0, airT = 0, back = false, fall = '';
+    let st = 'kjør', t0 = 0, airT = 0, back = false, fall = '', i0 = -1;
     const lbl = []; const at0 = window.addTrickPoints; window.addTrickPoints = function (pts, label) { lbl.push(label.replace(/!/g, '')); return at0.apply(this, arguments); };
     for (let i = 0; i < 60 * 30; i++) {
       keys.clear();
       if (sk.ground && !sk.rail && sk.vel.length() > 2 && st === 'kjør') { const T = slopeFrame(P, Math.min(P.len2 - 1, projS(sk.pos) + 25), X), e = Math.atan2(T.x - sk.pos.x, T.z - sk.pos.z) - Math.atan2(sk.vel.x, sk.vel.z), er = Math.atan2(Math.sin(e), Math.cos(e)); if (Math.abs(er) > 0.04) keys.add(er > 0 ? 'KeyA' : 'KeyD'); }
       if (sk.rail && st === 'kjør') { st = 'rail'; t0 = 0; }
       if (st === 'rail' && sk.rail) { t0 += 1 / 60; if (t0 >= at && t0 < at + hold) { keys.add('Space'); if (t0 - at < 1 / 60) sk.jumpReq = true; } if (rk && t0 >= rk[1] && t0 < rk[2]) rk[0].forEach(k => keys.add(k)); }
-      if (st === 'rail' && !sk.rail) st = 'luft';
+      if (st === 'rail' && !sk.rail) { st = 'luft'; i0 = lbl.length; }
       if (st === 'luft' && !sk.ground) { airT = Math.max(airT, sk.air); if (sk.air < kd + 0.05 && sk.air > 0.05) ks.forEach(k => keys.add(k)); }
       if (st === 'luft' && sk.rail) { back = true; st = 'rail2'; }
       skiFrame(1 / 60);
@@ -167,14 +170,15 @@ S.rails = async p => p.evaluate(async () => {
       if (sk.crash > 0) { fall = 'FALL ' + sk.msg; break; }
     }
     window.addTrickPoints = at0;
-    const clean = sk.landTag && /Clean/.test(sk.landTag.txt), last = lbl[lbl.length - 1] || '';
+    // Trikset av railen er det første etter popet (rekker du neste rail etterpå, kommer den etter)
+    const clean = sk.landTag && /Clean/.test(sk.landTag.txt), last = (i0 >= 0 && lbl[i0]) || lbl[lbl.length - 1] || '';
     const ok = !fall && (name === 'kort' ? back : name === 'snurr' ? lbl.some(l => /\d+ spin/.test(l)) : airT >= 1.2 && clean && (name === 'full+D' || name === 'lad+D' ? / off/.test(last) : name === 'full+S' ? /flip/i.test(last) : name === 'full+Q' ? /grab/i.test(last) : true));
     out[name] = `${ok ? 'ok' : 'FEIL'} luft ${airT.toFixed(2)} s${back ? ' · tilbake på railen' : ''} · ${fall || (sk.landTag ? sk.landTag.txt : '-')} · ${name === 'snurr' ? lbl.join(' / ') : last}`;
   }
   return out;
 });
 // Nytt fra slopestyle-finalen: lipslide (halene over railen først), pretzel (skru av den andre veien), boksen med knekk
-// opp (luft av enden) og proffnivå i skruen (holdt skru gir minst 1440 på proffhoppet, ferdig før landing)
+// opp (luft av enden) og proffnivå i skruen (skru holdt nesten hele lufta gir minst 1440 på proffhoppet, ferdig før landing)
 S.jibtriks = async p => p.evaluate(async () => {
   await startMountain('park'); sk.hold = false; setTrickMode('easy'); const out = {};
   const lbl = []; const at0 = window.addTrickPoints; window.addTrickPoints = function (pts, label) { lbl.push(label.replace(/!/g, '')); return at0.apply(this, arguments); };
@@ -208,7 +212,7 @@ S.jibtriks = async p => p.evaluate(async () => {
       skiFrame(1 / 60); if (sk.crash > 0) { res = 'FALL ' + sk.msg; break; } if (off && sk.ground && !sk.rail) { res = sk.landTag ? sk.landTag.txt : '-'; break; }
     }
     out.knekkboks = (on && air > 0.8 && /Clean/.test(res) ? 'ok ' : 'FEIL ') + `luft ${air.toFixed(2)} s · ${res}`; }
-  // Proffnivå: hold D fra kanten i ett sekund på første proffhopp
+  // Proffnivå: hold D fra kanten i 1,6 s (nesten hele lufta) på første proffhopp
   { const o = G.park.filter(q => q.type === 'kickP').sort((a, b) => hAt(b.x, b.z) - hAt(a.x, a.z))[0];
     keys.clear(); sk.crash = 0; sk.save = null; sk.wobble = 0; RP.label = ''; flowClear();
     const sx = o.x - o.dx * 50, sz = o.z - o.dz * 50, sl = (hS(sx - o.dx, sz - o.dz) - hS(sx + o.dx, sz + o.dz)) / 2, n0 = Math.hypot(1, sl);
@@ -217,7 +221,7 @@ S.jibtriks = async p => p.evaluate(async () => {
     for (let i = 0; i < 60 * 9; i++) {
       const u = (sk.pos.x - o.x) * o.dx + (sk.pos.z - o.z) * o.dz;
       if (!fixed && u >= -0.5 && sk.ground) { fixed = true; sk.vel.multiplyScalar(o.vIn / sk.vel.length()); }
-      keys.clear(); if (took && !sk.ground && sk.air > 0.05 && sk.air < 1.0) keys.add('KeyD');
+      keys.clear(); if (took && !sk.ground && sk.air > 0.05 && sk.air < 1.6) keys.add('KeyD');
       skiFrame(1 / 60); if (!sk.ground && u > o.prof.lk - 2.5) took = true;
       if (sk.crash > 0) { res = 'FALL ' + sk.msg; break; } if (took && sk.ground && sk.landTag) { res = sk.landTag.txt; break; }
     }

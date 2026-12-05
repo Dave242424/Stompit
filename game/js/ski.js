@@ -203,9 +203,9 @@ function landTrick(vn = 0) {
   jlQ(save ? 'save' : clean ? 'clean' : 'sketchy');
   // Ren landing etter et stort hopp: kroppen går dypt ned, og hånda på innsiden av skruen streifer snøen et øyeblikk
   if (clean && air > 1.5) sk.landDrag = { t: 0, side: spin > 0 ? 0 : 1 };
-  // Simulering: den delen av skruen som ikke ble ferdig, står igjen i skiene. De lander litt på skrå og skrenser seg
-  // rette, i stedet for at kroppen vris på plass i nedslaget. Høyst 20 grader, så kantene ikke hugger seg fast.
-  if (simOn() && !save && Math.abs(spin) > 0.05) { const res = spin - Math.sign(spin) * nh * Math.PI; if (Math.abs(res) > 0.05) sk.psi += clamp(res * 0.6, -0.35, 0.35); }
+  // Simulering: skiene lander der de peker. Den delen av skruen som ikke ble ferdig (eller den lille vridningen du ga dem
+  // med et kort trykk), står igjen i skiene, og de skrenser eller carver seg inn i den nye retningen. Høyst 26 grader.
+  if (simOn() && !save && Math.abs(spin) > 0.05) { const res = spin - Math.sign(spin) * nh * Math.PI; if (Math.abs(res) > 0.05) sk.psi += clamp(res, -0.45, 0.45); }
   if (swBad && !save) flash('Race skis hate switch', 'The flat tail digs in. Park twin-tips land switch easily.', 1.2);
   if (!clean) { sk.wobble = save ? 1.3 : 0.9; sk.vel.multiplyScalar(save ? 0.72 : 0.8); sk.combo = null; flowSketchy(); if (air > 0.5) crowdReact('ooh'); }
   // Poengene: med en landing som må reddes, kommer de først når du har reddet den
@@ -446,7 +446,6 @@ function skiPhysics(dt) {
     if (!Gr.tricks && (brake || tuck) && !sk.trickHint) { sk.trickHint = true; flash('No tricks on ' + Gr.name.toLowerCase(), 'Switch to skis, snowboard or bike with G', 1.6); }
     if (Gr.tricks && !sk.akja && !(sk.comp && sk.comp.kind === 'cross')) {
       // Taster du holdt da du tok av (hukk, brems eller sving), teller ikke før du slipper og trykker på nytt.
-      // Klassisk styring: et kort trykk rett før kanten var satsen, og det teller videre i lufta.
       const th = I.th;
       // Q og E låses ikke: holder du Q fra bakken (staking) inn i lufta, blir det et grep med en gang
       if (sk.air <= dt + 1e-9) sk.lock = th ? { b: I.brake, t: I.tuck, s: !!steer, g: skidKey && sk.hG, q: false, e: false }

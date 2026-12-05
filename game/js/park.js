@@ -437,14 +437,15 @@ function railLeave(o, jumped, load = 0) {
   if (Math.abs(Math.cos(R.rot || 0)) > 0.7 && Math.cos(R.rot) < 0) sk.psi += Math.PI;
   if (t < 0.25) return;
   const parts = [];
-  if (R.spinIn) parts.push(R.spinIn + ' on');
+  // Inn på railen fra lufta: skruen (90 on, 270 on) og saltoen eller korken du landet på railen med (backflip on)
+  if (R.spinIn || R.flipIn) parts.push([R.flipIn, R.spinIn].filter(Boolean).join(' ') + ' on');
   parts.push(R.style0);
   // En hel runde eller mer på railen er en spin (på tuppen eller halen: butter), mindre er switch-ups
   const turn = R.maxQ >= 2 ? R.maxQ * 90 : 0;
   if (turn) parts.push(R.butter ? (R.pressEnd === 'nose' ? 'nose' : 'tail') + ' butter ' + turn : turn + ' spin');
   else if (R.ups) parts.push(R.ups + ' switch-up' + (R.ups > 1 ? 's' : ''));
   if (R.press > 0.3 && !(turn && R.butter)) parts.push((R.pressEnd === 'nose' ? 'nose' : 'tail') + ' press');
-  const pts = Math.round(T.value * 0.35 + t * 60 + (R.spinIn ? R.spinIn / 90 * 80 : 0) + (R.lip ? 60 : 0) + R.ups * 70 + R.press * 90 + turn * (R.butter ? 0.8 : 0.5));
+  const pts = Math.round(T.value * 0.35 + t * 60 + (R.spinIn ? R.spinIn / 90 * 80 : 0) + [0, 150, 400, 750, 1200][Math.min(R.nfIn || 0, 4)] + (R.lip ? 60 : 0) + R.ups * 70 + R.press * 90 + turn * (R.butter ? 0.8 : 0.5));
   const label = parts.join(' + ');
   addTrickPoints(pts, `${label.charAt(0).toUpperCase() + label.slice(1)} on the ${T.name.toLowerCase()}! ${t.toFixed(1)} s`, 'rail');
 }
@@ -471,12 +472,12 @@ function railPhysics(dt) {
     // Skru eller salto av railen: tohånd med piltastene, klassisk med A/D (skru) og W/S (salto) mens du lader med Space
     const st = (I.left ? 1 : 0) - (I.right ? 1 : 0), wide = T.w > 0.5;
     if (I.th || sk.loadOn) setStep(dt, I, st); else sk.setF = sk.setS = 0;
-    // Switch-up: hvert nytt trykk på A eller D vrir deg en kvart runde. Holder du tasten, snurrer du videre: en kvart
-    // runde til hver 0,18 s. Mens du lader et pop, setter A/D skruen av railen i stedet.
+    // Switch-up: hvert nytt trykk på A eller D vrir deg en kvart runde. Holder du tasten, snurrer du rolig videre: en kvart
+    // runde til hver 0,3 s. Mens du lader et pop, setter A/D skruen av railen i stedet.
     const spinK = st && !(sk.loadOn && !I.th);
     // Bare et trykk på railen teller: holdt du A/D da du kom inn (slide), snurrer du ikke videre før du trykker på nytt
     if (spinK && st !== R.lastSt) { R.rotT += st * Math.PI / 2; R.ups++; R.hop = 1; R.holdT = 0; R.held = st; sfx('railUp', railKind(T)); }
-    else if (spinK && R.held === st) { R.holdT = (R.holdT || 0) + dt; if (R.holdT > 0.22) { R.holdT -= 0.18; R.rotT += st * Math.PI / 2; R.ups++; sfx('railUp', railKind(T)); } }
+    else if (spinK && R.held === st) { R.holdT = (R.holdT || 0) + dt; if (R.holdT > 0.3) { R.holdT -= 0.3; R.rotT += st * Math.PI / 2; R.ups++; sfx('railUp', railKind(T)); } }
     R.lastSt = spinK ? st : 0;
     R.maxQ = Math.max(R.maxQ || 0, Math.round(Math.abs(R.rotT - R.rot0) / (Math.PI / 2)));
     if (spinK && I.skid && (I.tuck || I.brake)) R.butter = true;
@@ -488,46 +489,71 @@ function railPhysics(dt) {
     sk.press = pr ? { end: pr > 0 ? 'nose' : 'tail', rail: true } : null;
     // Stigningen der du er: buen og knekken skifter underveis
     const slope = (railTop(o, Math.min(T.len, u + 0.3)) - railTop(o, Math.max(0, u - 0.3))) / (Math.min(T.len, u + 0.3) - Math.max(0, u - 0.3) || 1);
-    const sp = Math.max(0, along + (-slope * 9.81 - (wide ? 0.9 : 0.6)) * dt);
+    // Friksjonen: plast (bokser og tuber) glir best, så stål og så tre. Skiene på tvers (slide) bremser mer enn langs
+    // railen (50-50), og en press litt til. Pluss luftmotstand. På en slak rail går en 50-50 litt fortere, en slide litt saktere.
+    const mat = railKind(T) === 1 ? 0.045 : railKind(T) === 2 ? 0.09 : 0.06, mu = mat * (1 + 1.3 * Math.abs(Math.sin(R.rot))) * (pr ? 1.25 : 1);
+    const sp = Math.max(0, along + (-slope * 9.81 - 9.81 * mu - 0.003 * along * along) * dt);
     v.set(o.dx * sp, slope * sp, o.dz * sp);
-    p.x = o.x + o.dx * (u + sp * dt); p.z = o.z + o.dz * (u + sp * dt); p.y = railTop(o, u + sp * dt);
+    // Innlåsingen er en fjær, ikke et rykk: du traff railen litt til siden eller litt over den, og knærne og hofta trekker
+    // deg inn på den i løpet av en tidel eller to
+    R.sideV += (-R.side * 480 - R.sideV * 44) * dt; R.side += R.sideV * dt;
+    R.dyV += (-R.dy * 900 - R.dyV * 60) * dt; R.dy = Math.max(-0.3, R.dy + R.dyV * dt);
+    p.x = o.x + o.dx * (u + sp * dt) + o.px * R.side; p.z = o.z + o.dz * (u + sp * dt) + o.pz * R.side; p.y = railTop(o, u + sp * dt) + R.dy;
     sk.psi = Math.atan2(o.dx, o.dz); sk.railT += dt; sk.tech = 'rail'; sk.railRot = R.rot;
     return true;
   }
-  // Kom vi inn på en rail? Med lette triks er det god margin på vinkel, høyde og sideveis.
-  const easy = trickE() > 0;
+  // Kom vi inn på en rail? Skiene må ned på den ovenfra. Med hjelp er det litt mer margin til siden og på vinkelen.
+  const E = trickE(), easy = E > 0;
   for (const o of PARKS()) {
     if (o.T.kind !== 'rail') continue;
     const T = o.T, wx = p.x - o.x, wz = p.z - o.z, u = wx * o.dx + wz * o.dz, vv = wx * o.px + wz * o.pz;
     // Fra bakken kjører du inn i starten. Fra lufta kan du lande på railen hvor som helst til siste meteren (hopp opp og
     // ned på samme rail, eller over fra en annen), men ikke rett etter at du hoppet av den, mens du fortsatt er på vei opp.
-    const late = u > T.len * 0.65;
-    if (u < -0.5 || u > (late && !sk.ground ? T.len - 0.8 : T.len * 0.65) || Math.abs(vv) > T.w / 2 + (easy ? 0.95 : 0.65)) continue;
+    // Fangsonen til siden er en halv railbredde pluss 0,3 m (0,6 m med full hjelp): lenger ut kjører du forbi.
+    const late = u > T.len * 0.65, along = v.x * o.dx + v.z * o.dz, hsp = Math.hypot(v.x, v.z);
+    if (u < (sk.ground ? -0.55 * along - 0.6 : -0.5) || u > (late && !sk.ground ? T.len - 0.8 : T.len * 0.65) || Math.abs(vv) > T.w / 2 + 0.3 + 0.3 * E) continue;
     if (o === sk.railOff && !sk.ground && (v.y > 0 || sk.air < 0.2)) continue;
-    const along = v.x * o.dx + v.z * o.dz, hsp = Math.hypot(v.x, v.z);
-    if (along < (easy ? 1.8 : 2.5) || along < hsp * (easy ? 0.5 : T.w > 0.5 ? 0.7 : 0.8)) continue;
-    const top = railTop(o, u);
-    if (p.y > top + (easy ? 2.1 : 1.6) || p.y < top - 1.3) continue;
-    // Midt på railen fra lufta: bare når du er på vei ned og nesten nede på den
-    if (late && (v.y > 0 || p.y > top + 0.6)) continue;
+    // Vinkelen inn: høyst 35 grader på railen med full hjelp (30 med litt, 25 uten). Mer på tvers glir du ikke på den.
+    if (along < (easy ? 1.8 : 2.5) || along < hsp * Math.cos((25 + 10 * E) * Math.PI / 180)) continue;
+    const top = railTop(o, clamp(u, 0, T.len));
+    // Fra bakken: står railen over snøen uten en snøkant opp til den, må du hoppe opp på den. Med hjelp tar skiløperen et
+    // lite hopp selv, akkurat høyt nok og akkurat tidsnok til at toppen av hoppet er over starten av railen. Uten hjelp kjører
+    // du rett inn i enden.
+    if (sk.ground && p.y < top - 0.3) {
+      if (u > 0.3 || T.ramp) continue;
+      if (!easy) { if (u > -0.25 && Math.abs(vv) < T.w / 2 + 0.15) { crash('Hit the rail!', 'Pop onto it with Space'); return true; } continue; }
+      const vy = Math.sqrt(2 * 9.81 * (top - p.y + 0.12));
+      if (u < -along * vy / 9.81 - 0.3 || u > -0.1) continue;
+      v.y = Math.max(v.y, vy); sk.loadOn = false; sk.load = 0;
+      takeoff(); airStart(0); sfx('jump');
+      return false;
+    }
+    if (u < -0.5) continue;
+    // Fra lufta: på vei ned (eller på toppen av hoppet), med skiene mellom 0,35 m over og 0,25 m under toppen av railen
+    if (!sk.ground && (v.y > 0.5 || p.y > top + 0.35 || p.y < top - 0.25)) continue;
     // Kommer du i lufta med salto, må den være nesten ferdig. Skru er lov: da blir det 90 on eller 270 on.
     if (!sk.ground) { const fr = ((sk.flip % TAU) + TAU) % TAU; if (fr > (easy ? 1.2 : 0.8) && fr < TAU - (easy ? 1.2 : 0.8)) continue; }
     const I = skiInput(), st = (I.left ? 1 : 0) - (I.right ? 1 : 0), spinIn = !sk.ground ? sk.spin : 0, q = Math.round(spinIn / (Math.PI / 2));
     // Inn rett fram: 50-50. Svinger du eller roterer inn: slide på tvers.
     let rot = q ? q * Math.PI / 2 : st ? st * Math.PI / 2 : 0;
     if (Math.abs(q) % 2 === 0 && q) rot = q * Math.PI / 2;
-    const spinName = Math.abs(q) * 90;
+    const spinName = Math.abs(q) * 90, nfIn = !sk.ground ? Math.round(Math.abs(sk.flip) / TAU) : 0;
+    const flipIn = nfIn ? ['', '', 'double ', 'triple ', 'quad '][Math.min(nfIn, 4)] + (sk.off ? OFFAXIS[sk.off].name : sk.flip > 0 ? 'backflip' : 'frontflip') : '';
     // Lipslide: kommer du inn fra siden og vrir deg så halene går over railen først (ikke tuppene). Enden som leder i siste
     // kvarte runde av vridningen er tuppene ved 90 on og halene ved 270 on. o.px/o.pz peker til venstre for railen.
     const latV = v.x * o.px + v.z * o.pz, lead = Math.abs(q) % 4 === 3 ? -1 : 1;
     const lip = Math.abs(Math.sin(rot)) > 0.7 && Math.abs(latV) > Math.max(0.6, 0.08 * hsp) && Math.sign(rot) * Math.sign(latV) * lead < 0;
     // Skiene settes ikke på plass med en gang: de starter i vinkelen du kom inn med, og fjæra drar dem til nærmeste kvarte runde
     const rot1 = !sk.ground ? rot + clamp(angW(spinIn - q * Math.PI / 2), -0.5, 0.5) : rot;
-    sk.railS = { rot: rot1, rotT: rot, rot0: rot, maxQ: 0, butter: false, holdT: 0, ups: 0, press: 0, pressEnd: null, lastSt: st, spinIn: spinName, style0: lip ? 'lipslide' : quarterName(rot), lip, jumpHeld: !!I.jump };
+    // Hvor du traff: litt til siden og litt over (eller på snøkanten litt under). Fjæra trekker deg inn på railen.
+    sk.railS = { rot: rot1, rotT: rot, rot0: rot, maxQ: 0, butter: false, holdT: 0, ups: 0, press: 0, pressEnd: null, lastSt: st, spinIn: spinName, flipIn, nfIn, style0: lip ? 'lipslide' : quarterName(rot), lip, jumpHeld: !!I.jump,
+      side: vv, sideV: latV * 0.4, dy: p.y - top, dyV: Math.min(0, v.y) * 0.4 };
+    // Kroppen snur seg ikke på et blunk: den står i vinkelen du kom inn med, og vris rolig inn langs railen
+    if (sk.pose) sk.pose.hyaw = (sk.pose.hyaw || 0) + clamp(angW(sk.psi - Math.atan2(o.dx, o.dz)), -0.7, 0.7);
     if (!sk.ground) { jlTouch(v.y, 'rail'); jlQ('rail'); }
     sk.rail = o; sk.railT = 0; sk.ground = true; sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.off = null; sk.loadOn = false; sk.load = 0; sk.grab = null; sk.railRot = rot;
-    // Innlåsingen: knærne tar imot, hardere jo mer fart du har nedover når skiene treffer
-    sk.landKick = Math.max(2.5, 2 - v.y * 0.9);
+    // Innlåsingen: knærne tar imot, hardere jo mer fart du har nedover (og til siden) når skiene treffer
+    sk.landKick = Math.max(2.5, 2 - v.y * 0.9 + Math.abs(latV) * 0.8);
     sfx('railOn', railKind(T));
     return true;
   }
