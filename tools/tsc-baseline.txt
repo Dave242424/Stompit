@@ -56,8 +56,6 @@ game/js/mountain.js: TS2365: Operator '<' cannot be applied to types 'string | n
 game/js/mountain.js: TS2365: Operator '>' cannot be applied to types 'string | number' and 'number'.
 game/js/mountain.js: TS2365: Operator '>' cannot be applied to types 'string | number' and 'number'.
 game/js/mountain.js: TS2769: No overload matches this call. The last overload gave the following error. Argument of type 'string | number' is not assignable to parameter of type 'number'. Type 'string' is not assignable to type 'number'.
-game/js/physics.js: TS2339: Property 'nf' does not exist on type '{ f: number; s: number; vf: number; vs: number; tf: any; ts: any; tuck: number; set: number; hint: boolean; }'.
-game/js/physics.js: TS2339: Property 'ns' does not exist on type '{ f: number; s: number; vf: number; vs: number; tf: any; ts: any; tuck: number; set: number; hint: boolean; }'.
 game/js/presets.js: TS2339: Property 'name' does not exist on type '{}'.
 game/js/presets.js: TS2339: Property 'pre' does not exist on type '(keep: any) => void'.
 game/js/presets.js: TS2339: Property 'pre' does not exist on type '(keep: any) => void'.

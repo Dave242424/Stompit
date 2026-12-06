@@ -68,13 +68,13 @@ function exitSki() {
 function downhillPsi(x, z) { const g = gradAt(x, z); return Math.atan2(-g.gx, -g.gz); }
 function placeSkier(x, z, psi) {
   if (sk.flow && sk.flow.n) flowBank('move');
-  sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.rail = null; sk.flipTgt = sk.spinTgt = null; sk.grab = null; sk.off = null; sk.loadOn = false; sk.load = sk.wind = sk.wobble = 0; sk.setF = sk.setS = 0; sk.save = null; sk.airL = null; sk.swTake = false; sk.runT = 0; sk.landTag = null; sk.sim = null; sk.rag = null; sk.style = null; sk.press = null; sk.offRail = null; sk.landDrag = null; sk.landBig = 0; sk.popTake = null; sk.railS = null;
+  sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.rail = null; sk.flipTgt = sk.spinTgt = null; sk.grab = null; sk.off = null; sk.loadOn = false; sk.load = sk.wind = sk.wobble = 0; sk.setF = sk.setS = 0; sk.save = null; sk.airL = null; sk.swTake = false; sk.runT = 0; sk.landTag = null; sk.sim = null; sk.rag = null; sk.style = null; sk.press = null; sk.offRail = null; sk.landDrag = null; sk.landBig = 0; sk.popTake = null; sk.railS = null; sk.railHop = null;
   sk.pos.set(x, hS(x, z), z); sk.vel.set(0, 0, 0); sk.ground = true; sk.crash = 0; sk.ride = null; sk.air = 0;
   sk.psi = psi == null ? downhillPsi(x, z) : psi;
   sk.lastSafe = { x, z, psi: sk.psi }; sk.camDir.set(Math.sin(sk.psi), 0, Math.cos(sk.psi));
 }
 function flash(msg, sub, t = 2.2) { sk.msg = msg; sk.msgSub = sub || ''; sk.msgT = t; }
-function crash(msg, sub) { if (sk.gear === 'groomer' && !sk.ride) { groomBump(msg); return; } sfx('crash'); if (sk.crash <= 0) crowdReact('groan'); sk.landTag = { txt: 'Crash!', cls: 'bad', until: U.uTime.value + 1.8 }; sk.rail = null; sk.combo = null; flowLose(); sk.grab = null; sk.off = null; sk.loadOn = false; sk.load = sk.wind = 0; sk.setF = sk.setS = 0; sk.save = null; if (sk.comp && sk.pid !== 1) sk.comp.crashes = (sk.comp.crashes || 0) + 1; sprayBurst(80, 2.5 + sk.vel.length() * 0.15); sk.crashMsg = msg; const spd0 = sk.vel.length(), softOK = spd0 < 6.5 && sk.ground && (sk.gear === 'ski' || sk.gear === 'board') && !/Straight into|Splash|wall|rock|boulder|head|Hard landing/i.test(msg || '');
+function crash(msg, sub) { if (sk.gear === 'groomer' && !sk.ride) { groomBump(msg); return; } sfx('crash'); if (sk.crash <= 0) crowdReact('groan'); sk.landTag = { txt: 'Crash!', cls: 'bad', until: U.uTime.value + 1.8 }; sk.rail = null; sk.railHop = null; sk.combo = null; flowLose(); sk.grab = null; sk.off = null; sk.loadOn = false; sk.load = sk.wind = 0; sk.setF = sk.setS = 0; sk.save = null; if (sk.comp && sk.pid !== 1) sk.comp.crashes = (sk.comp.crashes || 0) + 1; sprayBurst(80, 2.5 + sk.vel.length() * 0.15); sk.crashMsg = msg; const spd0 = sk.vel.length(), softOK = spd0 < 6.5 && sk.ground && (sk.gear === 'ski' || sk.gear === 'board') && !/Straight into|Splash|wall|rock|boulder|head|Hard landing/i.test(msg || '');
   sk.soft = softOK ? { side: Math.random() < 0.5 ? -1 : 1 } : null; sk.crash = softOK ? 1.6 : ragStart(msg) ? 2.8 : 1.8; if (sk.pid !== 1) rpMark('crash'); sk.vel.set(0, 0, 0); flash(msg, sub || (softOK ? 'Get up and carry on' : 'Trying again …'), 1.8); }
 // Etter et fall: du reiser deg der du ligger, med skiene på tvers av fallinja, så lenge det er trygt der
 // (ikke i sjøen, i en vegg, i en bratt kant eller i et renn der du skal tilbake til start)
@@ -174,6 +174,8 @@ function landTrick(vn = 0) {
   const ef = Math.min(fr, TAU - fr), es = Math.min(hr, Math.PI - hr), wasOff = !!sk.off;
   sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.grab = null; sk.flipTgt = sk.spinTgt = null; sk.off = null; sk.firstRot = null; sk.swTake = false;
   const offRail = sk.offRail, popTake = sk.popTake; sk.offRail = null; sk.popTake = null;
+  // Bommet på railen etter et hopp på den: poengene for turen på railen først
+  if (sk.railHop) railHopMiss();
   // Med hjelp: mer slingringsmonn før det blir fall, og lettere å få en ren landing
   // Skiene teller også: parkski tilgir mer, raceski mindre
   const Gr = gearOf(), LK = Gr.land || 1, E = trickE(), limF = ((wasOff ? 1.15 : 0.9) + E * 0.45) * LK, limS = (0.85 + E * 0.35) * LK;
@@ -258,7 +260,12 @@ function airLeft() {
   const p = sk.pos, v = sk.vel;
   if (sk.alAt === sk.air && sk.alVal != null && sk.alPos === p.x + p.z) return sk.alVal;
   let x = p.x, y = p.y, z = p.z, vy = v.y, t = 0;
-  for (let k = 0; k < 90; k++) { const d = 0.05; x += v.x * d; z += v.z * d; vy -= 9.81 * d; y += vy * d; t += d; if (y <= hS(x, z)) break; }
+  // Et hopp på railen lander på railen igjen, ikke i snøen under den
+  const H = sk.railHop && !sk.ground ? sk.railHop.o : null;
+  for (let k = 0; k < 90; k++) {
+    const d = 0.05; x += v.x * d; z += v.z * d; vy -= 9.81 * d; y += vy * d; t += d; if (y <= hS(x, z)) break;
+    if (H && k > 0) { const u = (x - H.x) * H.dx + (z - H.z) * H.dz; if (u >= 0 && u <= H.T.len && y <= railY(H, u)) break; }
+  }
   sk.alAt = sk.air; sk.alPos = p.x + p.z; sk.alVal = t; sk.alX = x; sk.alZ = z;
   return t;
 }
@@ -614,7 +621,7 @@ function skiBody(dt) {
   const powder = !sk.piste && !sk.ride && !sk.rail && !inPark && sk.ground && sink >= 0.1;
   sk.powder = powder;
   const onJump = JUMPS().length && !sk.ride && jumpQuery(p.x, p.z);
-  const yT = sk.ride || sk.rail || (sk.jump && sk.jump.phase !== 'out') ? 0 : onJump ? 0.05 : inPark ? q.o.lift : sk.piste ? 0.38 - sink * 0.6 : -sink;
+  const yT = sk.ride || (sk.jump && sk.jump.phase !== 'out') ? 0 : sk.rail ? sk.rail.lift : onJump ? 0.05 : inPark ? q.o.lift : sk.piste ? 0.38 - sink * 0.6 : -sink;
   sk.yOff = lerp(sk.yOff || 0, yT, 1 - Math.exp(-(sk.rail ? 30 : 6) * dt));
   m.position.set(p.x, sk.ride ? p.y : Math.max(p.y, hAt(p.x, p.z) - 0.05) + sk.yOff, p.z);
   const n = sk.ground && !sk.rail ? nS(p.x, p.z) : { x: 0, y: 1, z: 0 };
@@ -654,7 +661,7 @@ function skiBody(dt) {
   P.plough = lerp(P.plough, sk.tech === 'plough' && !sk.ride ? 1 : 0, 1 - Math.exp(-10 * dt));
   // Simuleringen: sk.psi er der skiene faktisk peker, og kroppen lener seg etter sidekraften fra snøen
   const simV = simOn() && sk.sim && sk.ground && !sk.ride && !sk.rail && !sk.jump && sk.crash <= 0 && sk.tech !== 'plough';
-  P.hyaw = lerp(P.hyaw || 0, sk.rail ? (sk.railRot || 0) : simV ? 0 : sk.tech === 'hockey' ? (sk.lastSteer || 1) * 1.3 : sk.tech === 'skid' ? sk.steer * 0.35 : 0, 1 - Math.exp(-9 * dt));
+  P.hyaw = lerp(P.hyaw || 0, sk.rail ? (sk.railRot || 0) : sk.railHop && !sk.ground ? sk.railHop.rot : simV ? 0 : sk.tech === 'hockey' ? (sk.lastSteer || 1) * 1.3 : sk.tech === 'skid' ? sk.steer * 0.35 : 0, 1 - Math.exp(-9 * dt));
   if (simV) simPose(dt, P);
   // Tråkkemaskinen lener seg ikke inn i svingen: den følger bare terrenget på tvers
   else if (sk.gear === 'groomer' && !sk.ride) { const n = nS(sk.pos.x, sk.pos.z), c = Math.cos(sk.psi), s = Math.sin(sk.psi); P.lean = lerp(P.lean, -Math.asin(clamp(n.x * c - n.z * s, -0.6, 0.6)), 1 - Math.exp(-6 * dt)); }

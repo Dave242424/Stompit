@@ -7,7 +7,7 @@ let sk2 = null, SKP2 = null, camera2 = null, p2Was = false;
 const P2_KEYS = ['pid', 'pos', 'vel', 'psi', 'ground', 'crash', 'air', 'flip', 'spin', 'flipV', 'spinV', 'poleT', 'poleP', 'pushP', 'poleA', 'steer', 'tech', 'tuck', 'brake', 'jumpReq',
   'lastSafe', 'safeT', 'condO', 'piste', 'pisteT', 'top', 'dist', 'rail', 'stamina', 'skateP', 'bumpD', 'shake', 'crustT', 'sinkExtra', 'lastSteer', 'flipTgt', 'spinTgt', 'lock',
   'hB', 'hT', 'hS', 'throttle', 'load', 'loadOn', 'wind', 'off', 'offSd', 'firstRot', 'swTake', 'wobble', 'landTag', 'runT', 'yOff', 'camDir', 'msg', 'msgSub', 'msgT', 'score', 'gear', 'ride', 'jump', 'wing', 'pen', 'akja', 'start', 'model', 'pose', 'nearLift', 'nearRange',
-  'trickHint', 'powder', 'autoXC', 'wheelA', 'netT', 'combo', 'grab', 'hG', 'sim', 'rag', 'crashV', 'airL', 'windF', 'press', 'offRail', 'popTake', 'railS', 'railRot', 'railT', 'ezF', 'ezS', 'style', 'setF', 'setS', 'save', 'throwT', 'flow'];
+  'trickHint', 'powder', 'autoXC', 'wheelA', 'netT', 'combo', 'grab', 'hG', 'sim', 'rag', 'crashV', 'airL', 'windF', 'press', 'offRail', 'popTake', 'railS', 'railRot', 'railT', 'railHop', 'ezF', 'ezS', 'style', 'setF', 'setS', 'save', 'throwT', 'flow'];
 const P2_COLS = { pants: '#2B3238', helmet: '#13212B', goggles: '#2F86C9', gloves: '#F2F4F6', skis: '#1E5BD0' };
 // To spillere trenger tastatur, så valget vises ikke på mobil og nettbrett
 const touchOnly = (v => () => v)(matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);

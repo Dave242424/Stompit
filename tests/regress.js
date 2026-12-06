@@ -153,15 +153,16 @@ S.flow = async p => p.evaluate(async () => {
   out.hud = document.getElementById('fl-seg').children.length === 14 && document.getElementById('st-big').textContent ? 'ok' : 'FEIL hud';
   return out;
 });
-// Rails i Stomp Park (venstre linje), med full hjelp i triksene: kort trykk på railen gir et lite pop, og du lander på samme
-// rail igjen. Full lading (hold mellomrom 0,5 s fra du er på railen, og slipp før knekken) gir over 1,05 s luft av enden, og triks
-// av railen (skru, salto, grab) lander rent.
+// Rails i Stomp Park (venstre linje), med full hjelp i triksene: kort trykk på railen gir et lite hopp, og du lander på samme
+// rail igjen. Full lading (hold mellomrom 0,5 s fra du er på railen, og slipp før knekken, der hoppet ikke rekker ned på railen
+// igjen) gir et pop med over 1,05 s luft, og triks av railen (skru, salto, grab) lander rent. To trykk på D gir en 180 på railen.
 S.rails = async p => p.evaluate(async () => {
   await startMountain('park'); sk.hold = false; setTrickMode('easy');
   const P = MTN.built.slopes.park, X = 13, out = {};
   const projS = (() => { let hint = 0; return q => { let best = 1e9, bd = 0; for (let k = Math.max(0, hint - 40); k < Math.min(P.samples.length, hint + 40); k++) { const S = P.samples[k], d = (S.x - q.x) ** 2 + (S.z - q.z) ** 2; if (d < best) { best = d; bd = S.d; hint = k; } } return bd; }; })();
-  // rk: taster på railen [taster, fra, til]. snurr: hold D på railen (spin). lad+D: hold D mens du lader popet (skru av railen).
-  for (const [name, at, hold, ks, kd, rk] of [['kort', 0.15, 0.02, [], 0], ['full', 0.05, 0.5, [], 0], ['full+D', 0.05, 0.5, ['KeyD'], 0.4], ['full+S', 0.05, 0.5, ['KeyS'], 0.45], ['full+Q', 0.05, 0.5, ['KeyQ'], 1.0], ['snurr', 0.1, 0, [], 0, [['KeyD'], 0.1, 0.62]], ['lad+D', 0.05, 0.5, [], 0, [['KeyD'], 0.2, 0.55]]]) {
+  // rk, rk2: taster på railen [taster, fra, til]. snurr: to trykk på D (to låste vridninger: 180 spin). lad+D: hold D mens du
+  // lader popet (skru av railen).
+  for (const [name, at, hold, ks, kd, rk, rk2] of [['kort', 0.15, 0.02, [], 0], ['full', 0.05, 0.5, [], 0], ['full+D', 0.05, 0.5, ['KeyD'], 0.4], ['full+S', 0.05, 0.5, ['KeyS'], 0.45], ['full+Q', 0.05, 0.5, ['KeyQ'], 1.0], ['snurr', 0.1, 0, [], 0, [['KeyD'], 0.1, 0.16], [['KeyD'], 0.4, 0.46]], ['lad+D', 0.05, 0.5, [], 0, [['KeyD'], 0.2, 0.55]]]) {
     const a = slopeFrame(P, 4, X); placeSkier(a.x, a.z, Math.atan2(a.tx, a.tz)); sk.hold = false; flowClear();
     let st = 'kjør', t0 = 0, airT = 0, back = false, fall = '', i0 = -1;
     const lbl = []; const at0 = window.addTrickPoints; window.addTrickPoints = function (pts, label) { lbl.push(label.replace(/!/g, '')); return at0.apply(this, arguments); };
@@ -169,7 +170,7 @@ S.rails = async p => p.evaluate(async () => {
       keys.clear();
       if (sk.ground && !sk.rail && sk.vel.length() > 2 && st === 'kjør') { const T = slopeFrame(P, Math.min(P.len2 - 1, projS(sk.pos) + 25), X), e = Math.atan2(T.x - sk.pos.x, T.z - sk.pos.z) - Math.atan2(sk.vel.x, sk.vel.z), er = Math.atan2(Math.sin(e), Math.cos(e)); if (Math.abs(er) > 0.04) keys.add(er > 0 ? 'KeyA' : 'KeyD'); }
       if (sk.rail && st === 'kjør') { st = 'rail'; t0 = 0; }
-      if (st === 'rail' && sk.rail) { t0 += 1 / 60; if (t0 >= at && t0 < at + hold) { keys.add('Space'); if (t0 - at < 1 / 60) sk.jumpReq = true; } if (rk && t0 >= rk[1] && t0 < rk[2]) rk[0].forEach(k => keys.add(k)); }
+      if (st === 'rail' && sk.rail) { t0 += 1 / 60; if (t0 >= at && t0 < at + hold) { keys.add('Space'); if (t0 - at < 1 / 60) sk.jumpReq = true; } for (const r of [rk, rk2]) if (r && t0 >= r[1] && t0 < r[2]) r[0].forEach(k => keys.add(k)); }
       if (st === 'rail' && !sk.rail) { st = 'luft'; i0 = lbl.length; }
       if (st === 'luft' && !sk.ground) { airT = Math.max(airT, sk.air); if (sk.air < kd + 0.05 && sk.air > 0.05) ks.forEach(k => keys.add(k)); }
       if (st === 'luft' && sk.rail) { back = true; st = 'rail2'; }
@@ -195,7 +196,7 @@ S.jibtriks = async p => p.evaluate(async () => {
   for (const [nm, q, want] of [['høyre 90', -1, 'lipslide'], ['venstre 90', 1, 'slide'], ['venstre 270', 3, 'lipslide']]) {
     keys.clear(); sk.crash = 0; flowClear();
     const u = 1.2; placeSkier(bx.x + bx.dx * u - bx.px * 0.45, bx.z + bx.dz * u - bx.pz * 0.45, Math.atan2(bx.dx, bx.dz)); sk.hold = false;
-    sk.ground = false; sk.air = 0.5; sk.pos.y = railTop(bx, u) + 0.25; sk.vel.set(bx.dx * 8 + bx.px * 1.6, -1.5, bx.dz * 8 + bx.pz * 1.6); sk.spin = q * Math.PI / 2;
+    sk.ground = false; sk.air = 0.5; sk.pos.y = railY(bx, u) + 0.25; sk.vel.set(bx.dx * 8 + bx.px * 1.6, -1.5, bx.dz * 8 + bx.pz * 1.6); sk.spin = q * Math.PI / 2;
     let st = '';
     for (let i = 0; i < 60 * 3 && !st; i++) { keys.clear(); skiFrame(1 / 60); if (sk.rail && sk.railS) st = sk.railS.style0; if (sk.crash > 0) { st = 'FALL ' + sk.msg; break; } }
     out[nm] = (st === want ? 'ok ' : 'FEIL ') + (st || 'ikke på');
@@ -237,6 +238,79 @@ S.jibtriks = async p => p.evaluate(async () => {
     }
     const e = JL.last, ok = !/FALL/.test(res) && /Clean/.test(res) && e && Math.abs(e.spin) >= need && e.done >= 0.1;
     out[nm] = (ok ? 'ok ' : 'FEIL ') + `${res} · ${e ? `${Math.abs(e.spin)}° ${e.avg}°/s ferdig ${e.done.toFixed(2)} s før` : '-'}`; }
+  window.addTrickPoints = at0;
+  return out;
+});
+// Railene uten hjelp (real, standard i spillet): ollie opp på railen (uten ollie kjører du inn i enden), farten holder seg på en
+// rail som følger bakken og øker på en ned-rail, en slide er litt tregere enn en 50-50, høyst to låste vridninger, et kort
+// Space gir et hopp tilbake på samme rail (også med en 180 i hoppet, og i 18 bilder i sekundet), og bare et pop de siste
+// meterne tar deg av. Railer som står høyt, har en snøkant opp.
+S.rails_real = async p => p.evaluate(async () => {
+  await startMountain('park'); sk.hold = false; setTrickMode('real'); const out = {};
+  const lbl = []; const at0 = window.addTrickPoints; window.addTrickPoints = function (pts, label) { lbl.push(label.replace(/!/g, '')); return at0.apply(this, arguments); };
+  const pick = t => G.park.filter(q => q.type === t).sort((a, b) => hAt(b.x, b.z) - hAt(a.x, a.z))[0];
+  // Kjør mot railen o fra 20 m før starten i 9 m/s. plan(f, keys) kalles før hvert bilde: f.u er hvor du er langs railen,
+  // f.on om du er på den, f.t tida på den (hoppene medregnet) og f.hop om du er i et hopp på den.
+  const ride = (o, plan, dt = 1 / 60) => {
+    keys.clear(); sk.crash = 0; sk.save = null; sk.wobble = 0; flowClear(); lbl.length = 0;
+    placeSkier(o.x - o.dx * 20, o.z - o.dz * 20, Math.atan2(o.dx, o.dz)); sk.hold = false; sk.vel.set(o.dx * 9, 0, o.dz * 9);
+    const r = { on: false, back: false, off: false, v: [], fall: '', R: null, air: 0, hopT: 0 };
+    let t = 0, hop = false;
+    for (let i = 0; i < 8 / dt; i++) {
+      keys.clear();
+      const u = (sk.pos.x - o.x) * o.dx + (sk.pos.z - o.z) * o.dz;
+      // Styr mot railen til 8 m før den (A/D mens du lader Space ville satt opp en skru)
+      if (sk.ground && !sk.rail && u < -8) { const e = Math.atan2(o.x + o.dx * 30 - sk.pos.x, o.z + o.dz * 30 - sk.pos.z) - Math.atan2(sk.vel.x, sk.vel.z), er = Math.atan2(Math.sin(e), Math.cos(e)); if (Math.abs(er) > 0.03) keys.add(er > 0 ? 'KeyA' : 'KeyD'); }
+      plan({ u, on: sk.rail === o, t, hop }, keys);
+      skiFrame(dt);
+      if (sk.rail === o) { r.on = true; if (hop) r.back = true; hop = false; t += dt; r.R = sk.railS; r.v.push(sk.vel.x * o.dx + sk.vel.z * o.dz); }
+      else if (r.on && sk.railHop && sk.railHop.o === o) { hop = true; t += dt; r.hopT += dt; }
+      else if (r.on && !r.off) r.off = true;
+      if (r.off && !sk.ground) r.air = Math.max(r.air, sk.air);
+      if (sk.crash > 0) { r.fall = 'FALL ' + sk.msg; break; }
+      if (r.off && sk.ground && !sk.rail) break;
+      if (!r.on && u > o.T.len + 3) break;
+    }
+    r.lbl = lbl.filter(l => / on the /.test(l)); r.land = sk.landTag ? sk.landTag.txt : '-';
+    r.txt = `${r.fall || (r.on ? 'på' : 'ikke på')}${r.back ? ' · tilbake på railen' : ''}${r.off ? ` · av (${r.air.toFixed(2)} s, ${r.land})` : ''} · ${r.lbl.join(' / ') || '-'}`;
+    return r;
+  };
+  const rail = pick('rail'), down = pick('downrail'), kink = pick('kink');
+  // Ollie: hold Space fra 7 m før railen og slipp 2,5 m før
+  const ollie = (f, k) => { if (!f.on && !f.hop && f.u > -7 && f.u < -2.5) k.add('Space'); };
+  const tap = (f, a, b) => f.on && f.t >= a && f.t < b;
+  // Uten ollie: rett inn i enden av railen
+  { const r = ride(rail, () => { }); out['uten ollie'] = /Hit the rail/.test(r.fall) ? 'ok krasj i enden' : 'FEIL ' + r.txt; }
+  // Ollie opp på railen: 50-50, og farten er den samme hele veien (railen følger bakken)
+  { const r = ride(rail, ollie), d = r.v.length > 10 ? r.v[r.v.length - 2] - r.v[3] : -9;
+    out.ollie = (r.on && !r.fall && r.R && r.R.style0 === '50-50' && Math.abs(d) < 0.05 && r.v[3] > 7 ? 'ok ' : 'FEIL ') + `fart ${r.v[3] && r.v[3].toFixed(2)} → ${(r.v[3] + d).toFixed(2)} m/s · ${r.txt}`; }
+  // Slide (en vridning med D): litt tregere enn 50-50, men nesten hele farten er med
+  { const r = ride(rail, (f, k) => { ollie(f, k); if (tap(f, 0.05, 0.1)) k.add('KeyD'); }), a = r.v[3], b = r.v[r.v.length - 2];
+    out.slide = (r.on && !r.fall && r.R && r.R.ups === 1 && b < a - 0.1 && b > a * 0.9 ? 'ok ' : 'FEIL ') + `fart ${a && a.toFixed(2)} → ${b && b.toFixed(2)} m/s · ${r.txt}`; }
+  // Tre trykk på D og så D holdt: bare to vridninger (en 180), og de låser seg
+  { const r = ride(rail, (f, k) => { ollie(f, k); if (tap(f, 0.05, 0.1) || tap(f, 0.3, 0.35) || tap(f, 0.55, 0.6) || tap(f, 0.8, 1.2)) k.add('KeyD'); });
+    const R = r.R || {}; out.vridninger = (r.on && !r.fall && R.ups === 2 && Math.abs(Math.abs(R.rotT - R.rot0) - Math.PI) < 1e-6 && /180 spin/.test(r.lbl.join()) ? 'ok ' : 'FEIL ') + `${R.ups} vridninger · ${r.txt}`; }
+  // Kort trykk på Space: et lite hopp, og du lander på samme rail igjen. Én tur, ett sett poeng.
+  { const r = ride(rail, (f, k) => { ollie(f, k); if (tap(f, 0.15, 0.2)) k.add('Space'); });
+    out.hopp = (r.back && !r.fall && r.lbl.length === 1 && /\+ hop on/.test(r.lbl[0]) && r.hopT > 0.25 ? 'ok ' : 'FEIL ') + `hopp ${r.hopT.toFixed(2)} s · ${r.txt}`; }
+  // Det samme i 18 bilder i sekundet
+  { const r = ride(rail, (f, k) => { ollie(f, k); if (tap(f, 0.15, 0.2)) k.add('Space'); }, 1 / 18);
+    out['hopp 18 fps'] = (r.back && !r.fall && /\+ hop on/.test(r.lbl.join()) ? 'ok ' : 'FEIL ') + r.txt; }
+  // Ladet hopp med D (skruen settes mens du lader), og D holdt i lufta til kroppen er nesten en halv runde rundt: hop 180,
+  // tilbake på railen i switch
+  { const r = ride(rail, (f, k) => { ollie(f, k); if (tap(f, 0.05, 0.5)) { k.add('Space'); if (f.t > 0.2) k.add('KeyD'); } if (f.hop && Math.abs(sk.spin) < Math.PI - 0.5) k.add('KeyD'); });
+    out['hopp 180'] = (r.back && !r.fall && /hop 180/.test(r.lbl.join()) && r.R && r.R.style0 === '50-50' ? 'ok ' : 'FEIL ') + r.txt; }
+  // Kort trykk på de siste meterne: hoppet rekker ikke ned på railen igjen, så det er et pop av
+  { const L = rail.T.len, r = ride(rail, (f, k) => { ollie(f, k); if (f.on && f.u > L - 2.6 && f.u < L - 1.8) k.add('Space'); });
+    out['pop på slutten'] = (r.off && !r.back && !r.fall && r.air > 0.4 && /Clean|-/.test(r.land) ? 'ok ' : 'FEIL ') + r.txt; }
+  // Space holdt til railen tar slutt: pop fra enden med full lading
+  { const r = ride(rail, (f, k) => { ollie(f, k); if (f.on && f.t > 0.1) k.add('Space'); });
+    out['pop fra enden'] = (r.off && !r.back && !r.fall && r.air > 0.45 ? 'ok ' : 'FEIL ') + r.txt; }
+  // Ned-railen: opp snøkanten uten ollie, og farten øker nedover railen
+  { const r = ride(down, () => { }), a = r.v[3], b = r.v[r.v.length - 2];
+    out['ned-rail'] = (r.on && !r.fall && b > a + 0.25 ? 'ok ' : 'FEIL ') + `fart ${a && a.toFixed(2)} → ${b && b.toFixed(2)} m/s · ${r.txt}`; }
+  // Flat-down-railen står høyt: snøkanten tar deg opp
+  { const r = ride(kink, () => { }); out['flat-down'] = (r.on && !r.fall ? 'ok ' : 'FEIL ') + r.txt; }
   window.addTrickPoints = at0;
   return out;
 });
@@ -415,7 +489,7 @@ async function runOne(b, name) {
 }
 // Ett scenario om gangen. JOBS=3 kjører flere nettlesere samtidig, de lengste først, men på en maskin med få raske
 // kjerner går det tregere (grafikken i testene bruker allerede flere tråder), så standard er 1.
-const LONG = ['presets', 'flow', 'replay', 'slopestyle', 'mountain', 'tricks', 'tricks_mid', 'tricks_real', 'rails'];
+const LONG = ['presets', 'flow', 'replay', 'slopestyle', 'mountain', 'tricks', 'tricks_mid', 'tricks_real', 'rails', 'rails_real'];
 (async () => {
   const jobs = Math.max(1, Math.floor(+process.env.JOBS || 1)), T0 = Date.now();
   const names = Object.keys(S).filter(n => !only.length || only.includes(n));
