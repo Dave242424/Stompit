@@ -7462,13 +7462,13 @@ function exitSki() {
 function downhillPsi(x, z) { const g = gradAt(x, z); return Math.atan2(-g.gx, -g.gz); }
 function placeSkier(x, z, psi) {
   if (sk.flow && sk.flow.n) flowBank('move');
-  sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.rail = null; sk.flipTgt = sk.spinTgt = null; sk.grab = null; sk.off = null; sk.loadOn = false; sk.load = sk.wind = sk.wobble = 0; sk.setF = sk.setS = 0; sk.save = null; sk.airL = null; sk.swTake = false; sk.runT = 0; sk.landTag = null; sk.sim = null; sk.rag = null; sk.style = null; sk.press = null; sk.offRail = null; sk.landDrag = null; sk.landBig = 0; sk.popTake = null; sk.railS = null;
+  sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.rail = null; sk.flipTgt = sk.spinTgt = null; sk.grab = null; sk.off = null; sk.loadOn = false; sk.load = sk.wind = sk.wobble = 0; sk.setF = sk.setS = 0; sk.save = null; sk.airL = null; sk.swTake = false; sk.runT = 0; sk.landTag = null; sk.sim = null; sk.rag = null; sk.style = null; sk.press = null; sk.offRail = null; sk.landDrag = null; sk.landBig = 0; sk.popTake = null; sk.railS = null; sk.railHop = null;
   sk.pos.set(x, hS(x, z), z); sk.vel.set(0, 0, 0); sk.ground = true; sk.crash = 0; sk.ride = null; sk.air = 0;
   sk.psi = psi == null ? downhillPsi(x, z) : psi;
   sk.lastSafe = { x, z, psi: sk.psi }; sk.camDir.set(Math.sin(sk.psi), 0, Math.cos(sk.psi));
 }
 function flash(msg, sub, t = 2.2) { sk.msg = msg; sk.msgSub = sub || ''; sk.msgT = t; }
-function crash(msg, sub) { if (sk.gear === 'groomer' && !sk.ride) { groomBump(msg); return; } sfx('crash'); if (sk.crash <= 0) crowdReact('groan'); sk.landTag = { txt: 'Crash!', cls: 'bad', until: U.uTime.value + 1.8 }; sk.rail = null; sk.combo = null; flowLose(); sk.grab = null; sk.off = null; sk.loadOn = false; sk.load = sk.wind = 0; sk.setF = sk.setS = 0; sk.save = null; if (sk.comp && sk.pid !== 1) sk.comp.crashes = (sk.comp.crashes || 0) + 1; sprayBurst(80, 2.5 + sk.vel.length() * 0.15); sk.crashMsg = msg; const spd0 = sk.vel.length(), softOK = spd0 < 6.5 && sk.ground && (sk.gear === 'ski' || sk.gear === 'board') && !/Straight into|Splash|wall|rock|boulder|head|Hard landing/i.test(msg || '');
+function crash(msg, sub) { if (sk.gear === 'groomer' && !sk.ride) { groomBump(msg); return; } sfx('crash'); if (sk.crash <= 0) crowdReact('groan'); sk.landTag = { txt: 'Crash!', cls: 'bad', until: U.uTime.value + 1.8 }; sk.rail = null; sk.railHop = null; sk.combo = null; flowLose(); sk.grab = null; sk.off = null; sk.loadOn = false; sk.load = sk.wind = 0; sk.setF = sk.setS = 0; sk.save = null; if (sk.comp && sk.pid !== 1) sk.comp.crashes = (sk.comp.crashes || 0) + 1; sprayBurst(80, 2.5 + sk.vel.length() * 0.15); sk.crashMsg = msg; const spd0 = sk.vel.length(), softOK = spd0 < 6.5 && sk.ground && (sk.gear === 'ski' || sk.gear === 'board') && !/Straight into|Splash|wall|rock|boulder|head|Hard landing/i.test(msg || '');
   sk.soft = softOK ? { side: Math.random() < 0.5 ? -1 : 1 } : null; sk.crash = softOK ? 1.6 : ragStart(msg) ? 2.8 : 1.8; if (sk.pid !== 1) rpMark('crash'); sk.vel.set(0, 0, 0); flash(msg, sub || (softOK ? 'Get up and carry on' : 'Trying again …'), 1.8); }
 // Etter et fall: du reiser deg der du ligger, med skiene på tvers av fallinja, så lenge det er trygt der
 // (ikke i sjøen, i en vegg, i en bratt kant eller i et renn der du skal tilbake til start)
@@ -7568,6 +7568,8 @@ function landTrick(vn = 0) {
   const ef = Math.min(fr, TAU - fr), es = Math.min(hr, Math.PI - hr), wasOff = !!sk.off;
   sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.grab = null; sk.flipTgt = sk.spinTgt = null; sk.off = null; sk.firstRot = null; sk.swTake = false;
   const offRail = sk.offRail, popTake = sk.popTake; sk.offRail = null; sk.popTake = null;
+  // Bommet på railen etter et hopp på den: poengene for turen på railen først
+  if (sk.railHop) railHopMiss();
   // Med hjelp: mer slingringsmonn før det blir fall, og lettere å få en ren landing
   // Skiene teller også: parkski tilgir mer, raceski mindre
   const Gr = gearOf(), LK = Gr.land || 1, E = trickE(), limF = ((wasOff ? 1.15 : 0.9) + E * 0.45) * LK, limS = (0.85 + E * 0.35) * LK;
@@ -7652,7 +7654,12 @@ function airLeft() {
   const p = sk.pos, v = sk.vel;
   if (sk.alAt === sk.air && sk.alVal != null && sk.alPos === p.x + p.z) return sk.alVal;
   let x = p.x, y = p.y, z = p.z, vy = v.y, t = 0;
-  for (let k = 0; k < 90; k++) { const d = 0.05; x += v.x * d; z += v.z * d; vy -= 9.81 * d; y += vy * d; t += d; if (y <= hS(x, z)) break; }
+  // Et hopp på railen lander på railen igjen, ikke i snøen under den
+  const H = sk.railHop && !sk.ground ? sk.railHop.o : null;
+  for (let k = 0; k < 90; k++) {
+    const d = 0.05; x += v.x * d; z += v.z * d; vy -= 9.81 * d; y += vy * d; t += d; if (y <= hS(x, z)) break;
+    if (H && k > 0) { const u = (x - H.x) * H.dx + (z - H.z) * H.dz; if (u >= 0 && u <= H.T.len && y <= railY(H, u)) break; }
+  }
   sk.alAt = sk.air; sk.alPos = p.x + p.z; sk.alVal = t; sk.alX = x; sk.alZ = z;
   return t;
 }
@@ -8008,7 +8015,7 @@ function skiBody(dt) {
   const powder = !sk.piste && !sk.ride && !sk.rail && !inPark && sk.ground && sink >= 0.1;
   sk.powder = powder;
   const onJump = JUMPS().length && !sk.ride && jumpQuery(p.x, p.z);
-  const yT = sk.ride || sk.rail || (sk.jump && sk.jump.phase !== 'out') ? 0 : onJump ? 0.05 : inPark ? q.o.lift : sk.piste ? 0.38 - sink * 0.6 : -sink;
+  const yT = sk.ride || (sk.jump && sk.jump.phase !== 'out') ? 0 : sk.rail ? sk.rail.lift : onJump ? 0.05 : inPark ? q.o.lift : sk.piste ? 0.38 - sink * 0.6 : -sink;
   sk.yOff = lerp(sk.yOff || 0, yT, 1 - Math.exp(-(sk.rail ? 30 : 6) * dt));
   m.position.set(p.x, sk.ride ? p.y : Math.max(p.y, hAt(p.x, p.z) - 0.05) + sk.yOff, p.z);
   const n = sk.ground && !sk.rail ? nS(p.x, p.z) : { x: 0, y: 1, z: 0 };
@@ -8048,7 +8055,7 @@ function skiBody(dt) {
   P.plough = lerp(P.plough, sk.tech === 'plough' && !sk.ride ? 1 : 0, 1 - Math.exp(-10 * dt));
   // Simuleringen: sk.psi er der skiene faktisk peker, og kroppen lener seg etter sidekraften fra snøen
   const simV = simOn() && sk.sim && sk.ground && !sk.ride && !sk.rail && !sk.jump && sk.crash <= 0 && sk.tech !== 'plough';
-  P.hyaw = lerp(P.hyaw || 0, sk.rail ? (sk.railRot || 0) : simV ? 0 : sk.tech === 'hockey' ? (sk.lastSteer || 1) * 1.3 : sk.tech === 'skid' ? sk.steer * 0.35 : 0, 1 - Math.exp(-9 * dt));
+  P.hyaw = lerp(P.hyaw || 0, sk.rail ? (sk.railRot || 0) : sk.railHop && !sk.ground ? sk.railHop.rot : simV ? 0 : sk.tech === 'hockey' ? (sk.lastSteer || 1) * 1.3 : sk.tech === 'skid' ? sk.steer * 0.35 : 0, 1 - Math.exp(-9 * dt));
   if (simV) simPose(dt, P);
   // Tråkkemaskinen lener seg ikke inn i svingen: den følger bare terrenget på tvers
   else if (sk.gear === 'groomer' && !sk.ride) { const n = nS(sk.pos.x, sk.pos.z), c = Math.cos(sk.psi), s = Math.sin(sk.psi); P.lean = lerp(P.lean, -Math.asin(clamp(n.x * c - n.z * s, -0.6, 0.6)), 1 - Math.exp(-6 * dt)); }
@@ -14623,12 +14630,12 @@ const PARK_TYPES = {
   // Proffhopp i slopestyle-løypene: kort og bratt hoppkant (32°), bord på 15–20 m ved farten løypa er regnet for. Ikke i byggemenyen.
   kickP: { name: 'Pro jump', cost: 0, len: 12, w: 8, h: 3.6, kind: 'kick', hidden: true, value: 380, desc: 'A competition-size slopestyle jump with a long table, a rounded knuckle and a steep landing.' },
   bigair: { name: 'Big air jump', cost: 2.5e6, len: 26, w: 10, h: 7.2, kind: 'kick', value: 450, desc: 'A giant jump for big air contests. Needs a long run-in and a steep landing.' },
-  rail: { name: 'Flat rail', cost: 0.2e6, len: 12, w: 0.3, h: 0.6, kind: 'rail', look: 'rail', col: 'black', value: 140, desc: 'A round steel rail on a skirted frame. Come in straight for a 50-50, turning for a slide. Hold space and let go to pop off.' },
+  rail: { name: 'Flat rail', cost: 0.2e6, len: 12, w: 0.3, h: 0.6, kind: 'rail', look: 'rail', col: 'black', value: 140, desc: 'A round steel rail on a skirted frame. Come in straight for a 50-50, turning for a slide. Space hops on the rail, and near the end it pops you off.' },
   flatbar: { name: 'Flat bar', cost: 0.2e6, len: 10, w: 0.34, h: 0.5, kind: 'rail', prof: 'flat', look: 'rail', head: 'square', col: 'yellow', value: 130, desc: 'A square steel bar, a little wider than a round rail. A good first rail.' },
   donkey: { name: 'Double-barrel rail', cost: 0.26e6, len: 11, w: 0.42, h: 0.6, kind: 'rail', prof: 'flat', look: 'rail', head: 'double', col: 'red', value: 150, desc: 'Two round tubes side by side. Wide enough to lock into a slide.' },
   box: { name: 'Box', cost: 0.18e6, len: 8, w: 0.9, h: 0.45, kind: 'rail', prof: 'flat', look: 'box', col: 'blue', value: 110, desc: 'A wide, low box with a plastic top that’s easy to hit. Press on it with Shift + W or S.' },
   rainbow: { name: 'Rainbow rail', cost: 0.32e6, len: 10, w: 0.3, h: 0.5, arc: 1.1, kind: 'rail', prof: 'arc', look: 'rail', col: 'red', value: 210, desc: 'The rail runs in an arc: up, over the top and down again.' },
-  kink: { name: 'Flat-down rail', cost: 0.36e6, len: 14, w: 0.3, h: 0.6, kind: 'rail', prof: 'kink', look: 'rail', head: 'square', col: 'blue', value: 230, desc: 'Flat first, then steep down. Keep your balance through the kink.' },
+  kink: { name: 'Flat-down rail', cost: 0.36e6, len: 14, w: 0.3, h: 0.6, kind: 'rail', prof: 'kink', look: 'rail', head: 'square', col: 'blue', ramp: true, value: 230, desc: 'Up a snow lip, flat and then steep down. Keep your balance through the kink.' },
   downrail: { name: 'Down rail', cost: 0.3e6, len: 10, w: 0.3, h: 1.05, h1: 0.45, drop: 0.9, kind: 'rail', prof: 'down', look: 'rail', col: 'black', ramp: true, value: 220, desc: 'Up a small snow lip and down a steep rail.' },
   dfd: { name: 'Down-flat-down rail', cost: 0.42e6, len: 15, w: 0.3, h: 1.1, kind: 'rail', prof: 'dfd', look: 'rail', col: 'orange', ramp: true, value: 280, desc: 'Down, flat and down again: two kinks to ride through.' },
   uprail: { name: 'Up rail', cost: 0.32e6, len: 8, w: 0.3, h: 0.35, rise: 0.8, kind: 'rail', prof: 'up', look: 'rail', col: 'green', value: 240, desc: 'The rail climbs as you slide. Bring speed.' },
@@ -15035,48 +15042,102 @@ function railTop(o, u) {
   if (T.prof === 'ufd') { const ya = g0 + 0.28, top = lerp(g0, g1, 0.3) + T.h, yb = Math.min(g1 + 0.4, top - 0.5); return (f < 0.3 ? lerp(ya, top, f / 0.3) : f < 0.6 ? top : lerp(top, yb, (f - 0.6) / 0.4)) + o.lift; }
   return lerp(g0, g1, f) + T.h + o.lift;
 }
-// På railen: 50-50 (skiene langs railen) eller slide (på tvers). A/D gir switch-ups (en kvart runde om gangen), og holder
-// du tasten, snurrer du videre rundt på railen (180, 270, 360 …). Shift + W/S gir nose- eller tailpress, og med A/D samtidig
-// blir det en butter-spin på tuppen eller halen. Space hopper av: hold Space og A/D (eller W/S) for skru eller salto av.
+// Toppen av railen i fysikken. Løypesnøen, railen og skiløperen tegnes o.lift over terrenget (se sk.yOff i skiBody), mens
+// fysikken regner fra terrenget. Derfor trekkes o.lift fra her: en rail på 0,6 m står 0,6 m over snøen du kjører på.
+const railY = (o, u) => railTop(o, u) - o.lift;
+// Stigningen på railen der du er (buen og knekken skifter underveis)
+function railSlope(o, u) {
+  const L = o.T.len, a = Math.max(0, u - 0.3), b = Math.min(L, u + 0.3);
+  return (railY(o, b) - railY(o, a)) / (b - a || 1);
+}
+// På railen: 50-50 (skiene langs railen) eller slide (på tvers). Railen bærer deg: følger den bakken, holder du farten, går
+// den brattere ned, får du litt ekstra, og går den opp, mister du litt. A/D vrir deg en kvart runde som låser seg, høyst to
+// ganger per rail. Shift + W/S gir nose- eller tailpress, og med A/D samtidig blir vridningen en butter på tuppen eller halen.
+// Space gir et lite hopp der du lander på samme rail igjen, og du kan vri deg i hoppet. Bare et pop de siste meterne (der
+// hoppet ikke rekker ned på railen igjen) tar deg av: hold Space og A/D (eller W/S) for skru eller salto av.
 // Kommer du inn med skru, blir det 90 on eller 270 on.
 // Hva railen er laget av, for lyden: 0 stål, 1 plast (bokser og tuber), 2 tre
 const railKind = T => T.look === 'box' || T.look === 'tube' ? 1 : T.look === 'log' ? 2 : 0;
 const quarterName = r => { const q = ((Math.round(r / (Math.PI / 2)) % 4) + 4) % 4; return q === 0 ? '50-50' : q === 2 ? 'switch 50-50' : 'slide'; };
-function railLeave(o, jumped, load = 0) {
-  const R = sk.railS || {}, t = sk.railT, T = o.T, slide = Math.abs(Math.sin(R.rot || 0)) > 0.7;
-  sk.rail = null; sk.ground = false; sk.air = 0; sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.flipTgt = sk.spinTgt = null; sk.grab = null; sk.off = null; sk.firstRot = null;
-  // dir: hvilken vei du vred deg på railen (netto kvarte runder). Skrur du av den andre veien, er det en pretzel.
-  sk.hS = sk.hB = sk.hT = 0; sk.offRail = jumped ? { slide, dir: Math.sign(Math.round((R.rotT || 0) / (Math.PI / 2))) } : null; sk.railOff = o; jlStart('rail');
-  if (jumped) sfx('railPop', railKind(T));
-  sk.airL = null; sk.style = null; if (jumped) airStart(load); else sk.setF = sk.setS = 0;
-  // Rotert en halv runde på railen: du kjører switch videre
-  if (Math.abs(Math.cos(R.rot || 0)) > 0.7 && Math.cos(R.rot) < 0) sk.psi += Math.PI;
+// Poengene for hele turen på railen, med hoppene på den. t er tida fra du kom på til du forlot den.
+function railScore(o, R, t) {
+  const T = o.T;
   if (t < 0.25) return;
   const parts = [];
   // Inn på railen fra lufta: skruen (90 on, 270 on) og saltoen eller korken du landet på railen med (backflip on)
   if (R.spinIn || R.flipIn) parts.push([R.flipIn, R.spinIn].filter(Boolean).join(' ') + ' on');
   parts.push(R.style0);
-  // En hel runde eller mer på railen er en spin (på tuppen eller halen: butter), mindre er switch-ups
+  // To vridninger samme vei er en 180 på railen (på tuppen eller halen: butter), ellers switch-ups
   const turn = R.maxQ >= 2 ? R.maxQ * 90 : 0;
   if (turn) parts.push(R.butter ? (R.pressEnd === 'nose' ? 'nose' : 'tail') + ' butter ' + turn : turn + ' spin');
   else if (R.ups) parts.push(R.ups + ' switch-up' + (R.ups > 1 ? 's' : ''));
+  // Hoppene på railen, med vridningen i hvert av dem (hop 180)
+  if (R.hopL) parts.push(...R.hopL.slice(0, 3));
   if (R.press > 0.3 && !(turn && R.butter)) parts.push((R.pressEnd === 'nose' ? 'nose' : 'tail') + ' press');
-  const pts = Math.round(T.value * 0.35 + t * 60 + (R.spinIn ? R.spinIn / 90 * 80 : 0) + [0, 150, 400, 750, 1200][Math.min(R.nfIn || 0, 4)] + (R.lip ? 60 : 0) + R.ups * 70 + R.press * 90 + turn * (R.butter ? 0.8 : 0.5));
+  const hopPts = (R.hopQ || []).reduce((s, q) => s + 120 + q * 80, 0);
+  const pts = Math.round(T.value * 0.35 + t * 60 + (R.spinIn ? R.spinIn / 90 * 80 : 0) + [0, 150, 400, 750, 1200][Math.min(R.nfIn || 0, 4)] + (R.lip ? 60 : 0) + R.ups * 70 + R.press * 90 + turn * (R.butter ? 0.8 : 0.5) + hopPts);
   const label = parts.join(' + ');
   addTrickPoints(pts, `${label.charAt(0).toUpperCase() + label.slice(1)} on the ${T.name.toLowerCase()}! ${t.toFixed(1)} s`, 'rail');
+}
+function railLeave(o, jumped, load = 0) {
+  const R = sk.railS || {}, t = sk.railT, T = o.T, slide = Math.abs(Math.sin(R.rot || 0)) > 0.7;
+  sk.rail = null; sk.railHop = null; sk.ground = false; sk.air = 0; sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.flipTgt = sk.spinTgt = null; sk.grab = null; sk.off = null; sk.firstRot = null;
+  // dir: hvilken vei du vred deg på railen (netto kvarte runder). Skrur du av den andre veien, er det en pretzel.
+  sk.hS = sk.hB = sk.hT = 0; sk.offRail = jumped ? { slide, dir: Math.sign(Math.round((R.rotT || 0) / (Math.PI / 2))) } : null; sk.railOff = o; jlStart('rail');
+  if (jumped) sfx('railPop', railKind(T));
+  sk.airL = null; sk.style = null; if (jumped) airStart(load); else sk.setF = sk.setS = 0;
+  // Rotert en halv runde på railen: du kjører switch videre. Kroppen står der den sto, så vridningen på railen trekkes fra
+  // (og hele runder tas bort, så den ikke snurrer tilbake i lufta). En slide retter seg ut i lufta.
+  const flipPsi = Math.abs(Math.cos(R.rot || 0)) > 0.7 && Math.cos(R.rot) < 0;
+  if (flipPsi) sk.psi += Math.PI;
+  if (sk.pose) sk.pose.hyaw = angW((sk.pose.hyaw || 0) - (flipPsi ? Math.PI : 0));
+  railScore(o, R, t);
+}
+// Hvor et hopp fra railen (vh m/s opp, sp m/s langs railen fra u) lander på den igjen, eller Infinity når railen tar slutt
+// først. Banen regnes mot railen selv, så hopp over en knekk eller en bue lander der de faktisk lander.
+function railHopLands(o, u, sp, vh) {
+  const L = o.T.len, d = 0.02;
+  let x = u, y = railY(o, clamp(u, 0, L)), vy = railSlope(o, u) * sp + vh;
+  for (let k = 0; k < 90; k++) {
+    vy -= 9.81 * d; x += sp * d; y += vy * d;
+    if (x > L) return Infinity;
+    if (k > 1 && y <= railY(o, x)) return x;
+  }
+  return Infinity;
+}
+// Et lite hopp på railen: du letter rett opp (skiene blir stående i vinkelen de hadde) og lander på den igjen lenger fram.
+// Turen på railen fortsetter, så poengene kommer først når du forlater den.
+function railHopStart(o, R, vh, load) {
+  sk.rail = null; sk.ground = false; sk.air = 0; sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.flipTgt = sk.spinTgt = null; sk.grab = null; sk.off = null; sk.firstRot = null;
+  sk.hS = sk.hB = sk.hT = 0; sk.offRail = null; sk.railOff = null; sk.press = null;
+  sk.railHop = { o, R, t: sk.railT, rot: R.rotT };
+  sk.vel.y += vh;
+  sfx('railPop', railKind(o.T)); jlStart('hop');
+  sk.airL = null; sk.style = null; airStart(load);
+}
+// Bommer du på railen etter et hopp (lander i snøen), får du poengene for turen så langt
+function railHopMiss() {
+  const H = sk.railHop; if (!H) return;
+  sk.railHop = null; railScore(H.o, H.R, H.t);
 }
 function railPhysics(dt) {
   const p = sk.pos, v = sk.vel;
   if (sk.rail) {
     const o = sk.rail, T = o.T, R = sk.railS, u = (p.x - o.x) * o.dx + (p.z - o.z) * o.dz;
     const along = v.x * o.dx + v.z * o.dz, I = skiInput();
-    // Pop fra railen: hold mellomrom for å lade (du synker sammen på railen), slipp for å hoppe. Et kort trykk gir et lite
-    // pop, full lading (0,45 s) det høyeste. Slutter railen mens du lader, popper du fra enden med det du har ladet.
+    // Space på railen: hold for å lade (du synker sammen), slipp for å hoppe. Et kort trykk gir et lite hopp, full lading
+    // (0,45 s) et litt høyere. Rekker hoppet ned på railen igjen, lander du på den. Ellers er du på de siste meterne, og det
+    // blir et pop av railen. Slutter railen mens du lader, popper du fra enden med det du har ladet.
     // Holdt du mellomrom da du kom inn på railen (ollie opp på den), må du slippe først.
     const held = !!I.jump;
     if ((held || sk.jumpReq) && !R.jumpHeld) { if (!sk.loadOn) { sk.loadOn = true; sk.load = 0; } sk.load = Math.min(1, sk.load + dt / 0.45); }
     sk.jumpReq = false;
     const release = sk.loadOn && !held, atEnd = u > T.len || u < -0.5 || along < 0.8;
+    // Hoppet på railen: 1,8–2,7 m/s opp, 15–35 cm over railen. Det må lande minst en meter før enden.
+    if (release && !atEnd) {
+      const ld = sk.load, vh = 1.8 + 0.9 * ld;
+      if (railHopLands(o, u, along, vh) <= T.len - 1) { sk.loadOn = false; sk.load = 0; railHopStart(o, R, vh, ld); return true; }
+    }
     if (atEnd || release) {
       const jumped = release || sk.loadOn, ld = sk.loadOn ? sk.load : 0;
       // Pop av railen: som en ollie fra snøen, men litt mindre (du står på en smal stang): 1,5–2,8 m/s, høyst 40 cm opp
@@ -15086,41 +15147,42 @@ function railPhysics(dt) {
       return true;
     }
     R.jumpHeld = R.jumpHeld && held;
-    // Skru eller salto av railen: tohånd med piltastene, klassisk med A/D (skru) og W/S (salto) mens du lader med Space
+    // Skru eller salto i lufta: tohånd med piltastene, klassisk med A/D (skru) og W/S (salto) mens du lader med Space
     const st = (I.left ? 1 : 0) - (I.right ? 1 : 0), wide = T.w > 0.5;
     if (I.th || sk.loadOn) setStep(dt, I, st); else sk.setF = sk.setS = 0;
-    // Switch-up: hvert nytt trykk på A eller D vrir deg en kvart runde. Holder du tasten, snurrer du rolig videre: en kvart
-    // runde til hver 0,3 s. Mens du lader et pop, setter A/D skruen av railen i stedet.
+    // Vridning: hvert nytt trykk på A eller D vrir deg en kvart runde, og der blir du stående. Høyst to per rail.
+    // Mens du lader et hopp eller pop, setter A/D skruen i lufta i stedet.
     const spinK = st && !(sk.loadOn && !I.th);
-    // Bare et trykk på railen teller: holdt du A/D da du kom inn (slide), snurrer du ikke videre før du trykker på nytt
-    if (spinK && st !== R.lastSt) { R.rotT += st * Math.PI / 2; R.ups++; R.hop = 1; R.holdT = 0; R.held = st; sfx('railUp', railKind(T)); }
-    else if (spinK && R.held === st) { R.holdT = (R.holdT || 0) + dt; if (R.holdT > 0.3) { R.holdT -= 0.3; R.rotT += st * Math.PI / 2; R.ups++; sfx('railUp', railKind(T)); } }
+    // Bare et trykk på railen teller: holdt du A/D da du kom inn (slide), vrir du deg ikke før du trykker på nytt
+    if (spinK && st !== R.lastSt && R.ups < 2) {
+      R.rotT += st * Math.PI / 2; R.ups++; R.hop = 1; sfx('railUp', railKind(T));
+      if (I.skid && (I.tuck || I.brake)) R.butter = true;
+    }
     R.lastSt = spinK ? st : 0;
     R.maxQ = Math.max(R.maxQ || 0, Math.round(Math.abs(R.rotT - R.rot0) / (Math.PI / 2)));
-    if (spinK && I.skid && (I.tuck || I.brake)) R.butter = true;
-    // Switch-up med fjær: skiene vris litt forbi og tilbake (som når du kaster dem rundt med hofta)
+    // Vridningen med fjær: skiene vris litt forbi og tilbake (som når du kaster dem rundt med hofta)
     R.rotV = (R.rotV || 0) + ((R.rotT - R.rot) * 225 - (R.rotV || 0) * 15) * dt; R.rot += R.rotV * dt;
     // Press på bokser, tuber og stokker (og litt på smale rails)
     const pr = I.skid && (I.tuck || I.brake) ? (I.tuck ? 1 : -1) : 0;
     if (pr) { R.press += dt * (wide ? 1 : 0.6); R.pressEnd = pr > 0 ? 'nose' : 'tail'; }
     sk.press = pr ? { end: pr > 0 ? 'nose' : 'tail', rail: true } : null;
-    // Stigningen der du er: buen og knekken skifter underveis
-    const slope = (railTop(o, Math.min(T.len, u + 0.3)) - railTop(o, Math.max(0, u - 0.3))) / (Math.min(T.len, u + 0.3) - Math.max(0, u - 0.3) || 1);
-    // Friksjonen: plast (bokser og tuber) glir best, så stål og så tre. Skiene på tvers (slide) bremser mer enn langs
-    // railen (50-50), og en press litt til. Pluss luftmotstand. På en slak rail går en 50-50 litt fortere, en slide litt saktere.
-    const mat = railKind(T) === 1 ? 0.045 : railKind(T) === 2 ? 0.09 : 0.06, mu = mat * (1 + 1.3 * Math.abs(Math.sin(R.rot))) * (pr ? 1.25 : 1);
-    const sp = Math.max(0, along + (-slope * 9.81 - 9.81 * mu - 0.003 * along * along) * dt);
+    // Farten: railen bærer deg. I forhold til bakken under gir en rail som går brattere ned 60 % av tyngden, og en som går
+    // opp tar 60 %. En rail som følger bakken holder farten. Skiene på tvers (slide) og en press bremser litt (0,3 og
+    // 0,2 m/s per sekund), så en 50-50 går fortest.
+    const slope = railSlope(o, u), gs = (hAt(o.x + o.dx * T.len, o.z + o.dz * T.len) - hAt(o.x, o.z)) / T.len;
+    const acc = -(slope - gs) * 9.81 * 0.6 - 0.3 * Math.abs(Math.sin(R.rot)) - (pr ? 0.2 : 0);
+    const sp = Math.max(0, along + acc * dt);
     v.set(o.dx * sp, slope * sp, o.dz * sp);
     // Innlåsingen er en fjær, ikke et rykk: du traff railen litt til siden eller litt over den, og knærne og hofta trekker
     // deg inn på den i løpet av en tidel eller to
     R.sideV += (-R.side * 480 - R.sideV * 44) * dt; R.side += R.sideV * dt;
     R.dyV += (-R.dy * 900 - R.dyV * 60) * dt; R.dy = Math.max(-0.3, R.dy + R.dyV * dt);
-    p.x = o.x + o.dx * (u + sp * dt) + o.px * R.side; p.z = o.z + o.dz * (u + sp * dt) + o.pz * R.side; p.y = railTop(o, u + sp * dt) + R.dy;
+    p.x = o.x + o.dx * (u + sp * dt) + o.px * R.side; p.z = o.z + o.dz * (u + sp * dt) + o.pz * R.side; p.y = railY(o, u + sp * dt) + R.dy;
     sk.psi = Math.atan2(o.dx, o.dz); sk.railT += dt; sk.tech = 'rail'; sk.railRot = R.rot;
     return true;
   }
   // Kom vi inn på en rail? Skiene må ned på den ovenfra. Med hjelp er det litt mer margin til siden og på vinkelen.
-  const E = trickE(), easy = E > 0;
+  const E = trickE(), easy = E > 0, H = !sk.ground ? sk.railHop : null;
   for (const o of PARKS()) {
     if (o.T.kind !== 'rail') continue;
     const T = o.T, wx = p.x - o.x, wz = p.z - o.z, u = wx * o.dx + wz * o.dz, vv = wx * o.px + wz * o.pz;
@@ -15130,9 +15192,11 @@ function railPhysics(dt) {
     const late = u > T.len * 0.65, along = v.x * o.dx + v.z * o.dz, hsp = Math.hypot(v.x, v.z);
     if (u < (sk.ground ? -0.55 * along - 0.6 : -0.5) || u > (late && !sk.ground ? T.len - 0.8 : T.len * 0.65) || Math.abs(vv) > T.w / 2 + 0.3 + 0.3 * E) continue;
     if (o === sk.railOff && !sk.ground && (v.y > 0 || sk.air < 0.2)) continue;
+    // Et hopp på railen lander på den igjen (farten går langs railen, men kan være lav)
+    const hop = H && H.o === o ? H : null;
     // Vinkelen inn: høyst 35 grader på railen med full hjelp (30 med litt, 25 uten). Mer på tvers glir du ikke på den.
-    if (along < (easy ? 1.8 : 2.5) || along < hsp * Math.cos((25 + 10 * E) * Math.PI / 180)) continue;
-    const top = railTop(o, clamp(u, 0, T.len));
+    if (hop ? along < 0.8 : along < (easy ? 1.8 : 2.5) || along < hsp * Math.cos((25 + 10 * E) * Math.PI / 180)) continue;
+    const top = railY(o, clamp(u, 0, T.len));
     // Fra bakken: står railen over snøen uten en snøkant opp til den, må du hoppe opp på den. Med hjelp tar skiløperen et
     // lite hopp selv, akkurat høyt nok og akkurat tidsnok til at toppen av hoppet er over starten av railen. Uten hjelp kjører
     // du rett inn i enden.
@@ -15146,11 +15210,30 @@ function railPhysics(dt) {
       return false;
     }
     if (u < -0.5) continue;
-    // Fra lufta: på vei ned (eller på toppen av hoppet), med skiene mellom 0,35 m over og 0,25 m under toppen av railen
+    // Fra lufta: på vei ned (eller på toppen av hoppet), med skiene mellom 0,35 m over og 0,25 m under toppen av railen.
+    // Treffer du litt lavt, løfter knærne deg opp på den.
     if (!sk.ground && (v.y > 0.5 || p.y > top + 0.35 || p.y < top - 0.25)) continue;
+    // Hoppet på railen: først når du er på vei ned mot den (fortere ned enn railen faller) og skiene er nede ved den
+    if (hop && (v.y >= railSlope(o, u) * along || p.y > top + 0.05)) continue;
     // Kommer du i lufta med salto, må den være nesten ferdig. Skru er lov: da blir det 90 on eller 270 on.
     if (!sk.ground) { const fr = ((sk.flip % TAU) + TAU) % TAU; if (fr > (easy ? 1.2 : 0.8) && fr < TAU - (easy ? 1.2 : 0.8)) continue; }
     const I = skiInput(), st = (I.left ? 1 : 0) - (I.right ? 1 : 0), spinIn = !sk.ground ? sk.spin : 0, q = Math.round(spinIn / (Math.PI / 2));
+    const latV = v.x * o.px + v.z * o.pz;
+    if (hop) {
+      // Ned på railen igjen: samme tur, med vridningen fra hoppet lagt til (den teller ikke som vridning på railen)
+      const R = hop.R, dq = q * Math.PI / 2;
+      R.rotT = hop.rot + dq; R.rot0 += dq; R.rot = R.rotT + clamp(angW(spinIn - dq), -0.5, 0.5); R.rotV = 0;
+      (R.hopL || (R.hopL = [])).push('hop' + (q ? ' ' + Math.abs(q) * 90 : '')); (R.hopQ || (R.hopQ = [])).push(Math.abs(q));
+      R.jumpHeld = !!I.jump; R.lastSt = st; R.side = vv; R.sideV = latV * 0.4; R.dy = p.y - top; R.dyV = Math.min(0, v.y - railSlope(o, u) * along) * 0.4;
+      jlTouch(v.y, 'rail'); jlQ('rail');
+      // Kroppen fortsetter fra vinkelen den hadde i lufta (skruen blir vridningen på railen)
+      if (sk.pose) sk.pose.hyaw = (sk.pose.hyaw || 0) + spinIn;
+      sk.railS = R; sk.railT = hop.t + sk.air; sk.railHop = null;
+      sk.rail = o; sk.ground = true; sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.off = null; sk.loadOn = false; sk.load = 0; sk.grab = null; sk.airL = null; sk.railRot = R.rot;
+      sk.landKick = 2.5;
+      sfx('railOn', railKind(T));
+      return true;
+    }
     // Inn rett fram: 50-50. Svinger du eller roterer inn: slide på tvers.
     let rot = q ? q * Math.PI / 2 : st ? st * Math.PI / 2 : 0;
     if (Math.abs(q) % 2 === 0 && q) rot = q * Math.PI / 2;
@@ -15158,17 +15241,20 @@ function railPhysics(dt) {
     const flipIn = nfIn ? ['', '', 'double ', 'triple ', 'quad '][Math.min(nfIn, 4)] + (sk.off ? OFFAXIS[sk.off].name : sk.flip > 0 ? 'backflip' : 'frontflip') : '';
     // Lipslide: kommer du inn fra siden og vrir deg så halene går over railen først (ikke tuppene). Enden som leder i siste
     // kvarte runde av vridningen er tuppene ved 90 on og halene ved 270 on. o.px/o.pz peker til venstre for railen.
-    const latV = v.x * o.px + v.z * o.pz, lead = Math.abs(q) % 4 === 3 ? -1 : 1;
+    const lead = Math.abs(q) % 4 === 3 ? -1 : 1;
     const lip = Math.abs(Math.sin(rot)) > 0.7 && Math.abs(latV) > Math.max(0.6, 0.08 * hsp) && Math.sign(rot) * Math.sign(latV) * lead < 0;
     // Skiene settes ikke på plass med en gang: de starter i vinkelen du kom inn med, og fjæra drar dem til nærmeste kvarte runde
     const rot1 = !sk.ground ? rot + clamp(angW(spinIn - q * Math.PI / 2), -0.5, 0.5) : rot;
     // Hvor du traff: litt til siden og litt over (eller på snøkanten litt under). Fjæra trekker deg inn på railen.
-    sk.railS = { rot: rot1, rotT: rot, rot0: rot, maxQ: 0, butter: false, holdT: 0, ups: 0, press: 0, pressEnd: null, lastSt: st, spinIn: spinName, flipIn, nfIn, style0: lip ? 'lipslide' : quarterName(rot), lip, jumpHeld: !!I.jump,
+    // Hoppet fra en annen rail og landet på denne: turen på den første gir poeng først
+    if (sk.railHop) railHopMiss();
+    sk.railS = { rot: rot1, rotT: rot, rot0: rot, maxQ: 0, butter: false, ups: 0, press: 0, pressEnd: null, lastSt: st, spinIn: spinName, flipIn, nfIn, style0: lip ? 'lipslide' : quarterName(rot), lip, jumpHeld: !!I.jump,
       side: vv, sideV: latV * 0.4, dy: p.y - top, dyV: Math.min(0, v.y) * 0.4 };
-    // Kroppen snur seg ikke på et blunk: den står i vinkelen du kom inn med, og vris rolig inn langs railen
-    if (sk.pose) sk.pose.hyaw = (sk.pose.hyaw || 0) + clamp(angW(sk.psi - Math.atan2(o.dx, o.dz)), -0.7, 0.7);
+    // Kroppen snur seg ikke på et blunk: den står i vinkelen du kom inn med (og skruen du hadde i lufta), og vris rolig inn
+    // langs railen
+    if (sk.pose) sk.pose.hyaw = (sk.pose.hyaw || 0) + clamp(angW(sk.psi - Math.atan2(o.dx, o.dz)), -0.7, 0.7) + spinIn;
     if (!sk.ground) { jlTouch(v.y, 'rail'); jlQ('rail'); }
-    sk.rail = o; sk.railT = 0; sk.ground = true; sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.off = null; sk.loadOn = false; sk.load = 0; sk.grab = null; sk.railRot = rot;
+    sk.rail = o; sk.railT = 0; sk.railHop = null; sk.ground = true; sk.flip = sk.spin = sk.flipV = sk.spinV = 0; sk.off = null; sk.loadOn = false; sk.load = 0; sk.grab = null; sk.railRot = rot;
     // Innlåsingen: knærne tar imot, hardere jo mer fart du har nedover (og til siden) når skiene treffer
     sk.landKick = Math.max(2.5, 2 - v.y * 0.9 + Math.abs(latV) * 0.8);
     sfx('railOn', railKind(T));
@@ -22431,7 +22517,7 @@ let sk2 = null, SKP2 = null, camera2 = null, p2Was = false;
 const P2_KEYS = ['pid', 'pos', 'vel', 'psi', 'ground', 'crash', 'air', 'flip', 'spin', 'flipV', 'spinV', 'poleT', 'poleP', 'pushP', 'poleA', 'steer', 'tech', 'tuck', 'brake', 'jumpReq',
   'lastSafe', 'safeT', 'condO', 'piste', 'pisteT', 'top', 'dist', 'rail', 'stamina', 'skateP', 'bumpD', 'shake', 'crustT', 'sinkExtra', 'lastSteer', 'flipTgt', 'spinTgt', 'lock',
   'hB', 'hT', 'hS', 'throttle', 'load', 'loadOn', 'wind', 'off', 'offSd', 'firstRot', 'swTake', 'wobble', 'landTag', 'runT', 'yOff', 'camDir', 'msg', 'msgSub', 'msgT', 'score', 'gear', 'ride', 'jump', 'wing', 'pen', 'akja', 'start', 'model', 'pose', 'nearLift', 'nearRange',
-  'trickHint', 'powder', 'autoXC', 'wheelA', 'netT', 'combo', 'grab', 'hG', 'sim', 'rag', 'crashV', 'airL', 'windF', 'press', 'offRail', 'popTake', 'railS', 'railRot', 'railT', 'ezF', 'ezS', 'style', 'setF', 'setS', 'save', 'throwT', 'flow'];
+  'trickHint', 'powder', 'autoXC', 'wheelA', 'netT', 'combo', 'grab', 'hG', 'sim', 'rag', 'crashV', 'airL', 'windF', 'press', 'offRail', 'popTake', 'railS', 'railRot', 'railT', 'railHop', 'ezF', 'ezS', 'style', 'setF', 'setS', 'save', 'throwT', 'flow'];
 const P2_COLS = { pants: '#2B3238', helmet: '#13212B', goggles: '#2F86C9', gloves: '#F2F4F6', skis: '#1E5BD0' };
 // To spillere trenger tastatur, så valget vises ikke på mobil og nettbrett
 const touchOnly = (v => () => v)(matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
